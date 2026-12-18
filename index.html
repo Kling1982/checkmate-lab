@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Chess Pro TON</title>
+  <script src="https://telegram.org"></script>
+  <script src="https://cloudflare.com"></script>
+  <style>
+    body { margin:0; background:#0f172a; color:#f8fafc; font-family:sans-serif; display:flex; flex-direction:column; align-items:center; padding:12px; }
+    .top { width:100%; max-width:380px; display:flex; justify-content:space-between; align-items:center; background:#1e293b; padding:12px; border-radius:12px; margin-bottom:10px; }
+    .btn { background:#3b82f6; color:#fff; border:none; padding:10px 14px; border-radius:8px; font-weight:bold; cursor:pointer; }
+    .gold { background:#f59e0b; color:#000; }
+    .board { display:grid; grid-template-columns:repeat(8,1fr); width:100%; max-width:360px; aspect-ratio:1; border:2px solid #334155; }
+    .sq { display:flex; align-items:center; justify-content:center; font-size:28px; cursor:pointer; user-select:none; }
+    .l { background:#cbd5e1; color:#000; } .d { background:#475569; color:#000; } .s { background:#fde047 !important; }
+    .modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); align-items:center; justify-content:center; padding:16px; }
+    .box { background:#1e293b; width:100%; max-width:380px; border-radius:14px; padding:16px; }
+    .pack { display:flex; justify-content:space-between; align-items:center; background:#0f172a; padding:10px; border-radius:8px; margin-top:8px; }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <div><div id="uid" style="font-size:11px;color:#94a3b8;">Игрок</div><b style="color:#f59e0b;font-size:18px;">👑 <span id="bal">100</span></b></div>
+    <button class="btn gold" onclick="document.getElementById('shop').style.display='flex'">+ Купить Короны</button>
+  </div>
+  <div style="display:flex;gap:8px;margin-bottom:10px;">
+    <button class="btn" onclick="betMatch(50)">Ставка 50 👑</button>
+    <button class="btn" onclick="game.reset();sel=null;draw();">Новая игра</button>
+  </div>
+  <div class="board" id="board"></div>
+  <div id="st" style="margin-top:10px;font-size:14px;">Ваш ход (Белые)</div>
+
+  <div class="modal" id="shop">
+    <div class="box">
+      <div style="display:flex;justify-content:space-between;"><b>Магазин Корон (TON)</b><button class="btn" onclick="document.getElementById('shop').style.display='none'">✕</button></div>
+      <div style="font-size:10px;word-break:break-all;color:#94a3b8;margin:8px 0;">Кошелёк: UQDOeUHruFMa3KG9ZiRF01pkLSYNG83yzW_NHQm5BBi51FKD</div>
+      <div class="pack"><span><b>100 👑</b> (0.5 TON)</span><button class="btn gold" onclick="buy(100,0.5)">Купить</button></div>
+      <div class="pack"><span><b>500 👑</b> (2.0 TON)</span><button class="btn gold" onclick="buy(500,2.0)">Купить</button></div>
+      <div class="pack"><span><b>1500 👑</b> (5.0 TON)</span><button class="btn gold" onclick="buy(1500,5.0)">Купить</button></div>
+      <div id="info" style="font-size:12px;color:#38bdf8;margin-top:10px;"></div>
+    </div>
+  </div>
+
+  <script>
+    const WALLET = "UQDOeUHruFMa3KG9ZiRF01pkLSYNG83yzW_NHQm5BBi51FKD";
+    const EMAIL = "ip5788918@gmail.com";
+    const tg = window.Telegram?.WebApp; if (tg) { tg.ready(); tg.expand(); }
+    const u = tg?.initDataUnsafe?.user;
+    const uid = u ? `${u.username || u.first_name}_${u.id}` : "Guest_" + Math.floor(1000 + Math.random() * 9000);
+    document.getElementById("uid").innerText = uid;
+
+    let crowns = Number(localStorage.getItem("cr") || 100);
+    const setBal = (v) => { crowns = Math.max(0, v); document.getElementById("bal").innerText = crowns; localStorage.setItem("cr", crowns); };
+    setBal(crowns);
+
+    const game = new Chess(); let sel = null;
+    const gl = {p:"♟",r:"♜",n:"♞",b:"♝",q:"♛",k:"♚",P:"♙",R:"♖",N:"♘",B:"♗",Q:"♕",K:"♔"};
+    function draw() {
+      const el = document.getElementById("board"); el.innerHTML = "";
+      const b = game.board();
+      for(let r=0;r<8;r++) for(let c=0;c<8;c++) {
+        const sq = "abcdefgh"[c]+(8-r);
+        const d = document.createElement("div");
+        d.className = "sq " + ((r+c)%2===0?"l":"d") + (sel===sq?" s":"");
+        if(b[r][c]) d.innerText = gl[b[r][c].color==="w"?b[r][c].type.toUpperCase():b[r][c].type];
+        d.onclick = () => clickSq(sq);
+        el.appendChild(d);
+      }
+    }
+    function clickSq(sq) {
+      if(game.game_over()) return;
+      if(!sel) { const p=game.get(sq); if(p&&p.color==="w") {sel=sq; draw();} return; }
+      const m = game.move({from:sel, to:sq, promotion:"q"}); sel=null; draw();
+      if(m) setTimeout(() => {
+        if(!game.game_over()) { const ms=game.moves(); game.move(ms[Math.floor(Math.random()*ms.length)]); draw(); }
+        if(game.in_checkmate()) { const w = game.turn()==="b"; if(w) setBal(crowns+100); document.getElementById("st").innerText = w?"Победа +100 👑":"Мат!"; }
+      }, 300);
+    }
+    function betMatch(b) { if(crowns<b) {document.getElementById('shop').style.display='flex';return;} setBal(crowns-b); game.reset(); draw(); document.getElementById("st").innerText="Ставка "+b+" 👑"; }
+    function buy(cr, ton) {
+      const nano = Math.round(ton * 1e9);
+      const url = `ton://transfer/${WALLET}?amount=${nano}&text=Chess_${uid}_${cr}`;
+      fetch(`https://formsubmit.co{EMAIL}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ _subject: `Оплата ${ton} TON`, Игрок: uid, Короны: cr, Сумма: ton + " TON" })
+      }).catch(()=>{});
+      document.getElementById("info").innerHTML = `Открываю кошелёк... <a href="${url}" style="color:#f59e0b;">Нажмите для оплаты ${ton} TON</a><br><button class="btn" style="margin-top:8px;width:100%;" onclick="setBal(crowns+${cr});document.getElementById('shop').style.display='none';">Я оплатил (+${cr} 👑)</button>`;
+      window.location.href = url;
+    }
+    draw();
+  </script>
+</body>
+</html>
