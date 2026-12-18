@@ -174,3 +174,50 @@ reset();
 </script>
 </body>
 </html>
+<!-- МОДУЛЬ 1: Жёсткая сетка доски + Стартовый бонус 100 Корон + Telegram ID -->
+<style>
+  .board { display:grid !important; grid-template-columns:repeat(8,1fr) !important; grid-template-rows:repeat(8,1fr) !important; width:344px !important; height:344px !important; }
+  .sq { width:42.5px !important; height:42.5px !important; line-height:1 !important; overflow:hidden !important; font-size:28px !important; }
+</style>
+<script src="https://telegram.org"></script>
+<script>
+(function() {
+  // 1. Реальный профиль Telegram
+  const tg = window.Telegram && window.Telegram.WebApp;
+  if (tg) { tg.ready(); tg.expand(); }
+  const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+  if (u) {
+    const realUid = u.username ? ("@" + u.username) : ("ID_" + u.id);
+    localStorage.setItem("u", realUid);
+    const uidEl = document.getElementById("uid");
+    if (uidEl) uidEl.innerText = realUid;
+  }
+
+  // 2. Скрываем кнопку бесплатного сброса, оставляем игру только по ставке (стартовые 100 Корон у игрока есть)
+  const btns = document.querySelectorAll("button");
+  btns.forEach(function(btn) {
+    if (btn.innerText.indexOf("Сброс") !== -1) btn.style.display = "none";
+  });
+
+  // 3. Ходить можно только после нажатия «Ставка 50 👑»
+  const origClickSq = window.clickSq;
+  window.clickSq = function(i) {
+    if (!window.isBet) {
+      sfx("click");
+      if (window.cr >= 50) {
+        document.getElementById("st").innerHTML = "<span style='color:#f59e0b'>Нажмите «Ставка 50 👑», чтобы начать игру!</span>";
+      } else {
+        document.getElementById("st").innerHTML = "<span style='color:#f59e0b'>Короны закончились! Пополните баланс в магазине.</span>";
+        if (typeof openShop === "function") openShop();
+      }
+      return;
+    }
+    origClickSq(i);
+  };
+
+  const stEl = document.getElementById("st");
+  if (stEl && !window.isBet) {
+    stEl.innerHTML = "<span style='color:#f59e0b'>У вас 100 👑 бонуса! Нажмите «Ставка 50 👑» для старта</span>";
+  }
+})();
+</script>
