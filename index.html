@@ -476,3 +476,279 @@ reset();
   };
 })();
 </script>
+<!-- МОДУЛЬ 4: Жёсткий протокол ФИДЕ + 4 Гроссмейстера + Точечные подсказки + Рокировка -->
+<style>
+  .sq { position: relative; }
+  .dot-hint::after {
+    content: ""; position: absolute; width: 13px; height: 13px;
+    background: rgba(16, 185, 129, 0.85); border-radius: 50%; pointer-events: none;
+  }
+  .cap-hint { box-shadow: inset 0 0 0 3px #ef4444 !important; }
+  .check-sq { background: #dc2626 !important; animation: pulseCheck 0.8s infinite alternate; }
+  @keyframes pulseCheck { from { box-shadow: inset 0 0 8px #fde047; } to { box-shadow: inset 0 0 18px #fff; } }
+</style>
+<script src="https://cloudflare.com"></script>
+<script>
+(function() {
+  // Переименовываем карточку «Ученик» в «Бобби Фишер»
+  const m0Btn = document.getElementById("m_0");
+  if (m0Btn) {
+    m0Btn.innerHTML = "<span class='m-name'>⚡ Бобби Фишер</span><span class='m-tech'>Классика и точность</span><span class='m-cost'>Вход: 50 👑 | Приз: 100 👑</span>";
+  }
+
+  // Архив дебютных партий 4 чемпионов мира (SAN-нотация)
+  const ARCHIVES = {
+    0: [ // Бобби Фишер — Испанская партия и Сицилианская (вариант Найдорфа/Созина)
+      ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4", "Nf6", "O-O", "Be7", "Re1", "b5", "Bb3", "d6"],
+      ["e4", "c5", "Nf3", "d6", "d4", "cxd4", "Nxd4", "Nf6", "Nc3", "a6", "Bc4", "e6"],
+      ["d4", "Nf6", "c4", "g6", "Nc3", "Bg7", "e4", "d6", "Nf3", "O-O"]
+    ],
+    1: [ // Михаил Таль — острые сицилианские и бенони-схемы
+      ["e4", "c5", "Nf3", "d6", "d4", "cxd4", "Nxd4", "Nf6", "Nc3", "a6", "Bg5", "e6"],
+      ["d4", "Nf6", "c4", "c5", "d5", "b5", "cxb5", "a6", "bxa6", "Bxa6"],
+      ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "c3", "Nf6", "d4", "exd4"]
+    ],
+    2: [ // Анатолий Карпов — Каро-Канн, Новоиндийская и Испанская защита
+      ["e4", "c6", "d4", "d5", "Nc3", "dxe4", "Nxe4", "Bf5", "Ng3", "Bg6", "h4", "h6"],
+      ["d4", "Nf6", "c4", "e6", "Nf3", "b6", "g3", "Bb7", "Bg2", "Be7", "O-O", "O-O"],
+      ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4", "Nf6", "O-O", "Be7", "Re1", "b5"]
+    ],
+    3: [ // Гарри Каспаров — Староиндийская, Шотландская и Сицилианская защита
+      ["d4", "Nf6", "c4", "g6", "Nc3", "Bg7", "e4", "d6", "Nf3", "O-O", "Be2", "e5", "O-O", "Nc6"],
+      ["e4", "e5", "Nf3", "Nc6", "d4", "exd4", "Nxd4", "Nf6", "Nxc6", "bxc6", "e5", "Qe7"],
+      ["e4", "c5", "Nf3", "d6", "d4", "cxd4", "Nxd4", "Nf6", "Nc3", "a6", "Be3", "e5"]
+    ]
+  };
+
+  const M_NAMES = ["Бобби Фишер", "Михаил Таль", "Анатолий Карпов", "Гарри Каспаров"];
+  const M_PRIZES =;
+
+  let fide = null;
+  let selSqName = "";
+  let validTargets = [];
+  let fPaid = false;
+  let fMaster = 0;
+  let fPrize = 100;
+
+  function idxToName(i) {
+    return "abcdefgh".charAt(i % 8) + (8 - Math.floor(i / 8));
+  }
+  function nameToIdx(name) {
+    const c = "abcdefgh".indexOf(name.charAt(0));
+    const r = 8 - Number(name.charAt(1));
+    return r * 8 + c;
+  }
+
+  function syncFideBoard() {
+    if (!fide) return;
+    const grid = fide.board();
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const cell = grid[r][c];
+        b[r * 8 + c] = !cell ? "." : (cell.color === "w" ? cell.type.toUpperCase() : cell.type.toLowerCase());
+      }
+    }
+    draw();
+    const el = document.getElementById("board");
+    const sqDivs = el.children;
+    for (let i = 0; i < validTargets.length; i++) {
+      const tIdx = nameToIdx(validTargets[i].to);
+      if (sqDivs[tIdx]) {
+        sqDivs[tIdx].classList.add(validTargets[i].captured ? "cap-hint" : "dot-hint");
+      }
+    }
+    if (fide.in_check()) {
+      const kingCh = fide.turn() === "w" ? "K" : "k";
+      for (let k = 0; k < 64; k++) {
+        if (b[k] === kingCh && sqDivs[k]) sqDivs[k].classList.add("check-sq");
+      }
+    }
+  }
+
+  function getArchiveMove(masterIdx) {
+    if (!fide) return null;
+    const history = fide.history();
+    const lines = ARCHIVES[masterIdx] || ARCHIVES[0];
+    const candidates = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (line.length <= history.length) continue;
+      let ok = true;
+      for (let j = 0; j < history.length; j++) {
+        if (line[j] !== history[j]) { ok = false; break; }
+      }
+      if (ok) candidates.push(line[history.length]);
+    }
+    if (!candidates.length) return null;
+    return candidates[Math.floor(Math.random() * candidates.length)];
+  }
+
+  // Позиционная таблица и оценка по стандартам гроссмейстеров
+  const W_VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+  function evalFide(gObj) {
+    if (gObj.in_checkmate()) return gObj.turn() === "w" ? 99999 : -99999;
+    if (gObj.in_draw()) return 0;
+    let total = 0;
+    const g = gObj.board();
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = g[r][c];
+        if (!p) continue;
+        let v = W_VAL[p.type] || 0;
+        if (c >= 2 && c <= 5 && r >= 2 && r <= 5) v += 20;
+        if (p.type === "p") v += (p.color === "b" ? r * 14 : (7 - r) * 14);
+        total += (p.color === "b" ? v : -v);
+      }
+    }
+    return total;
+  }
+
+  function alphabeta(gObj, depth, alpha, beta, isMax) {
+    if (depth === 0 || gObj.game_over()) return evalFide(gObj);
+    const moves = gObj.moves();
+    if (isMax) {
+      let best = -999999;
+      for (let i = 0; i < moves.length; i++) {
+        gObj.move(moves[i]);
+        best = Math.max(best, alphabeta(gObj, depth - 1, alpha, beta, false));
+        gObj.undo();
+        alpha = Math.max(alpha, best);
+        if (beta <= alpha) break;
+      }
+      return best;
+    } else {
+      let best = 999999;
+      for (let i = 0; i < moves.length; i++) {
+        gObj.move(moves[i]);
+        best = Math.min(best, alphabeta(gObj, depth - 1, alpha, beta, true));
+        gObj.undo();
+        beta = Math.min(beta, best);
+        if (beta <= alpha) break;
+      }
+      return best;
+    }
+  }
+
+  function makeGrandmasterMove() {
+    if (!fide || fide.game_over()) return;
+    const mName = M_NAMES[fMaster] || "Мастер";
+    let chosenSan = getArchiveMove(fMaster);
+
+    // Все 4 мастера используют глубокий расчёт Минимакс на 2 полухода с оценкой центра и тактики
+    if (!chosenSan) {
+      const legal = fide.moves();
+      let bestVal = -999999;
+      for (let i = 0; i < legal.length; i++) {
+        fide.move(legal[i]);
+        const val = alphabeta(fide, 2, -999999, 999999, false) + (Math.random() * 4);
+        fide.undo();
+        if (val > bestVal) { bestVal = val; chosenSan = legal[i]; }
+      }
+    }
+
+    const res = fide.move(chosenSan);
+    selSqName = ""; validTargets = [];
+    if (res) sfx(res.captured ? "capture" : "move");
+    syncFideBoard();
+    checkGameStatus(mName);
+  }
+
+  function checkGameStatus(mName) {
+    const st = document.getElementById("st");
+    if (fide.in_checkmate()) {
+      fPaid = false; over = true;
+      if (fide.turn() === "b") {
+        setB(cr + fPrize);
+        sfx("win");
+        st.innerHTML = "<span style='color:#f59e0b;font-weight:bold'>ШАХ И МАТ! Победа над " + mName + "! +" + fPrize + " 👑</span>";
+      } else {
+        sfx("lose");
+        st.innerHTML = "<span style='color:#f87171;font-weight:bold'>ШАХ И МАТ! " + mName + " победил.</span>";
+      }
+      return true;
+    }
+    if (fide.in_draw() || fide.in_stalemate()) {
+      fPaid = false; over = true;
+      const refund = Math.floor(fPrize / 2.2);
+      setB(cr + refund);
+      st.innerHTML = "<span style='color:#38bdf8'>НИЧЬЯ / ПАТ! Возврат " + refund + " 👑</span>";
+      return true;
+    }
+    if (fide.in_check()) {
+      sfx("capture");
+      st.innerHTML = "<span style='color:#ef4444;font-weight:bold'>⚠️ ШАХ! Защитите короля!</span>";
+      return false;
+    }
+    st.innerText = fide.turn() === "w" ? "Ваш ход (Белые)" : ("Думает " + mName + "...");
+    return false;
+  }
+
+  const prevSelMaster = window.selectMaster;
+  window.selectMaster = function(idx) {
+    fMaster = idx;
+    fPrize = M_PRIZES[idx] || 100;
+    if (typeof prevSelMaster === "function") prevSelMaster(idx);
+    const btns = document.querySelectorAll("button");
+    btns.forEach(function(btn) {
+      if (btn.innerText.indexOf("Ставка") !== -1 && idx === 0) {
+        btn.innerText = "Ставка 50 👑 (Бобби Фишер)";
+      }
+    });
+    document.getElementById("st").innerHTML = "Выбран соперник: <b>" + M_NAMES[idx] + "</b>. Нажмите кнопку Ставки!";
+  };
+  window.selectMaster(0);
+
+  window.bet = function(cost) {
+    if (typeof Chess !== "function") {
+      document.getElementById("st").innerText = "Загрузка правил ФИДЕ, нажмите через 2 секунды...";
+      return;
+    }
+    const curBal = Number(document.getElementById("bal").innerText || localStorage.getItem("c") || 0);
+    if (curBal < cost) {
+      sfx("click");
+      document.getElementById("st").innerHTML = "<span style='color:#f87171'>Недостаточно Корон! Нажмите «+ Короны».</span>";
+      return;
+    }
+    setB(curBal - cost);
+    fide = new Chess();
+    fPaid = true; over = false; selSqName = ""; validTargets = [];
+    syncFideBoard();
+    document.getElementById("st").innerHTML = "<span style='color:#10b981'>Ставка " + cost + " 👑! Протокол ФИДЕ: " + M_NAMES[fMaster] + "</span>";
+  };
+
+  window.clickSq = function(idx) {
+    if (!fPaid || !fide || fide.game_over()) {
+      sfx("click");
+      document.getElementById("st").innerHTML = "<span style='color:#f59e0b'>Выберите Мастера и нажмите кнопку Ставки!</span>";
+      return;
+    }
+    if (fide.turn() !== "w") return;
+    const sqName = idxToName(idx);
+
+    if (selSqName) {
+      const moveObj = fide.move({ from: selSqName, to: sqName, promotion: "q" });
+      if (moveObj) {
+        sfx(moveObj.captured ? "capture" : "move");
+        selSqName = ""; validTargets = [];
+        syncFideBoard();
+        if (!checkGameStatus(M_NAMES[fMaster])) {
+          setTimeout(makeGrandmasterMove, 350);
+        }
+        return;
+      }
+    }
+
+    const piece = fide.get(sqName);
+    if (piece && piece.color === "w") {
+      selSqName = sqName;
+      sel = idx;
+      validTargets = fide.moves({ square: sqName, verbose: true });
+      sfx("click");
+      syncFideBoard();
+    } else {
+      selSqName = ""; sel = -1; validTargets = [];
+      syncFideBoard();
+    }
+  };
+})();
+</script>
