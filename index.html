@@ -1,197 +1,176 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Chess Pro Multi-Crypto</title>
-  <script src="https://telegram.org"></script>
-  <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
-    body { margin:0; background:#0f172a; color:#f8fafc; display:flex; flex-direction:column; align-items:center; padding:12px; }
-    .top { width:100%; max-width:380px; display:flex; justify-content:space-between; align-items:center; background:#1e293b; padding:12px; border-radius:12px; margin-bottom:10px; }
-    .btn { background:#3b82f6; color:#fff; border:none; padding:9px 12px; border-radius:8px; font-weight:bold; cursor:pointer; font-size:13px; }
-    .gold { background:#f59e0b; color:#000; }
-    .green { background:#10b981; color:#000; }
-    .board { display:grid; grid-template-columns:repeat(8,1fr); width:100%; max-width:360px; aspect-ratio:1; border:3px solid #334155; border-radius:6px; overflow:hidden; }
-    .sq { display:flex; align-items:center; justify-content:center; font-size:30px; cursor:pointer; user-select:none; }
-    .l { background:#cbd5e1; color:#0f172a; }
-    .d { background:#475569; color:#0f172a; }
-    .s { background:#fde047 !important; }
-    .modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.88); align-items:center; justify-content:center; padding:12px; z-index:99; }
-    .box { background:#1e293b; width:100%; max-width:400px; border-radius:14px; padding:15px; max-height:94vh; overflow-y:auto; }
-    .tabs { display:flex; gap:6px; margin:10px 0; }
-    .tab { flex:1; padding:8px 4px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#94a3b8; font-size:12px; font-weight:bold; cursor:pointer; text-align:center; }
-    .tab.active { background:#3b82f6; color:#fff; border-color:#3b82f6; }
-    .pack { display:flex; justify-content:space-between; align-items:center; background:#0f172a; padding:10px; border-radius:8px; margin-top:8px; border:1px solid #334155; }
-    .copy-box { background:#0f172a; padding:8px; border-radius:8px; font-size:11px; word-break:break-all; margin-top:6px; border:1px dashed #475569; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Chess Pro</title>
+<style>
+*{box-sizing:border-box;font-family:sans-serif}
+body{margin:0;background:#0f172a;color:#f8fafc;display:flex;flex-direction:column;align-items:center;padding:10px}
+.top{width:100%;max-width:360px;display:flex;justify-content:space-between;align-items:center;background:#1e293b;padding:10px;border-radius:10px;margin-bottom:8px}
+.btn{background:#3b82f6;color:#fff;border:none;padding:8px 12px;border-radius:8px;font-weight:bold;cursor:pointer}
+.gold{background:#f59e0b;color:#000}
+.green{background:#10b981;color:#000}
+.board{display:grid;grid-template-columns:repeat(8,1fr);width:100%;max-width:350px;aspect-ratio:1;border:2px solid #334155}
+.sq{display:flex;align-items:center;justify-content:center;font-size:28px;cursor:pointer;user-select:none}
+.l{background:#cbd5e1;color:#000}.d{background:#475569;color:#000}.s{background:#fde047!important}
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.9);align-items:center;justify-content:center;padding:12px;z-index:9}
+.box{background:#1e293b;width:100%;max-width:380px;border-radius:12px;padding:14px}
+.tabs{display:flex;gap:4px;margin:8px 0}
+.tab{flex:1;padding:7px;border-radius:6px;background:#0f172a;color:#94a3b8;font-size:12px;text-align:center;cursor:pointer}
+.tab.active{background:#3b82f6;color:#fff}
+.pack{display:flex;justify-content:space-between;align-items:center;background:#0f172a;padding:8px;border-radius:8px;margin-top:6px}
+.cbox{background:#0f172a;padding:6px;border-radius:6px;font-size:11px;word-break:break-all;margin-top:6px;border:1px dashed #475569}
+</style>
 </head>
 <body>
-  <div class="top">
-    <div>
-      <div id="uid" style="font-size:11px;color:#94a3b8;">Игрок</div>
-      <b style="color:#f59e0b;font-size:19px;">👑 <span id="bal">100</span></b>
-    </div>
-    <div style="display:flex;gap:6px;align-items:center;">
-      <button class="btn" id="sndBtn" style="background:#334155;padding:9px 10px;" onclick="toggleSound()">🔊</button>
-      <button class="btn gold" onclick="playSfx('click');openShop()">+ Купить Короны</button>
-    </div>
+<div class="top">
+  <div><div id="uid" style="font-size:10px;color:#94a3b8">Игрок</div><b style="color:#f59e0b;font-size:18px">👑 <span id="bal">100</span></b></div>
+  <div style="display:flex;gap:5px">
+    <button class="btn" id="snd" style="background:#334155" onclick="toggleSnd()">🔊</button>
+    <button class="btn gold" onclick="sfx('click');openShop()">+ Короны</button>
   </div>
+</div>
+<div style="display:flex;gap:8px;margin-bottom:8px">
+  <button class="btn" onclick="sfx('coin');bet(50)">Ставка 50 👑</button>
+  <button class="btn" onclick="sfx('click');reset()">Сброс</button>
+</div>
+<div class="board" id="board"></div>
+<div id="st" style="margin-top:8px;font-size:14px">Ваш ход</div>
 
-  <div style="display:flex;gap:8px;margin-bottom:10px;">
-    <button class="btn" onclick="playSfx('coin');betMatch(50)">Ставка 50 👑</button>
-    <button class="btn" onclick="playSfx('click');resetBoard()">Новая игра</button>
-  </div>
-
-  <div class="board" id="board"></div>
-  <div id="st" style="margin-top:10px;font-size:14px;color:#cbd5e1;">Ваш ход (Белые)</div>
-
-  <div class="modal" id="shop">
-    <div class="box">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <b>Магазин Корон</b>
-        <button class="btn" style="background:#334155;" onclick="playSfx('click');closeShop()">✕</button>
-      </div>
-
-      <div class="tabs">
-        <div class="tab active" id="t_ton" onclick="playSfx('click');setTab('ton')">TON</div>
-        <div class="tab" id="t_usdt" onclick="playSfx('click');setTab('usdt')">USDT (TON)</div>
-        <div class="tab" id="t_stars" onclick="playSfx('click');setTab('stars')">⭐ Stars / Крипта</div>
-      </div>
-
-      <div id="packsArea"></div>
-
-      <div id="payBox" style="display:none;margin-top:12px;background:#0f172a;padding:12px;border-radius:10px;border:1px solid #3b82f6;">
-        <div style="font-size:12px;color:#38bdf8;margin-bottom:6px;" id="payDesc"></div>
-        <div class="copy-box">
-          <span style="color:#94a3b8;">Кошелёк получателя:</span><br>
-          <b>UQDOeUHruFMa3KG9ZiRF01pkLSYNG83yzW_NHQm5BBi51FKD</b>
-          <button class="btn" style="padding:3px 7px;font-size:10px;margin-left:4px;" onclick="playSfx('click');copyVal('UQDOeUHruFMa3KG9ZiRF01pkLSYNG83yzW_NHQm5BBi51FKD')">Копировать</button>
-        </div>
-        <div class="copy-box">
-          <span style="color:#94a3b8;">Обязательный комментарий:</span><br>
-          <b id="memoCode" style="color:#fde047;font-size:13px;"></b>
-          <button class="btn" style="padding:3px 7px;font-size:10px;margin-left:4px;" onclick="playSfx('click');copyVal(currentMemo)">Копировать</button>
-        </div>
-        <a id="walletLink" href="#" class="btn gold" style="display:block;text-align:center;text-decoration:none;margin-top:8px;" onclick="playSfx('coin')">Открыть кошелёк для оплаты</a>
-        <button id="verifyBtn" class="btn green" style="width:100%;margin-top:8px;" onclick="playSfx('click');verifyPayment()">Проверить оплату в блокчейне</button>
-        <div id="checkStatus" style="font-size:12px;margin-top:8px;color:#cbd5e1;"></div>
-      </div>
+<div class="modal" id="shop">
+  <div class="box">
+    <div style="display:flex;justify-content:space-between"><b>Магазин</b><button class="btn" style="background:#334155" onclick="closeShop()">✕</button></div>
+    <div class="tabs">
+      <div class="tab active" id="t_ton" onclick="setTab('ton')">TON</div>
+      <div class="tab" id="t_usdt" onclick="setTab('usdt')">USDT</div>
+      <div class="tab" id="t_stars" onclick="setTab('stars')">⭐ Stars</div>
+    </div>
+    <div id="packs"></div>
+    <div id="pbox" style="display:none;margin-top:10px;border-top:1px solid #334155;padding-top:8px">
+      <div id="pdesc" style="font-size:12px;color:#38bdf8"></div>
+      <div class="cbox">Адрес: <b>UQDOeUHruFMa3KG9ZiRF01pkLSYNG83yzW_NHQm5BBi51FKD</b> <button class="btn" style="padding:2px 6px;font-size:10px" onclick="cp('UQDOeUHruFMa3KG9ZiRF01pkLSYNG83yzW_NHQm5BBi51FKD')">Коп.</button></div>
+      <div class="cbox">Код: <b id="mcode" style="color:#fde047"></b> <button class="btn" style="padding:2px 6px;font-size:10px" onclick="cp(memo)">Коп.</button></div>
+      <a id="wlink" href="#" class="btn gold" style="display:block;text-align:center;text-decoration:none;margin-top:8px">Оплатить в кошельке</a>
+      <button id="vbtn" class="btn green" style="width:100%;margin-top:6px" onclick="verify()">Проверить оплату</button>
+      <div id="cst" style="font-size:11px;margin-top:6px"></div>
     </div>
   </div>
+</div>
+<script>
+let snd=true,ctx=null;
+function toggleSnd(){snd=!snd;document.getElementById("snd").innerText=snd?"🔊":"🔇";}
+function sfx(t){
+  if(!snd)return;
+  try{
+    if(!ctx)ctx=new(window.AudioContext||window.webkitAudioContext)();
+    if(ctx.state==="suspended")ctx.resume();
+    const o=ctx.createOscillator(),g=ctx.createGain(),n=ctx.currentTime;
+    o.type=t==="capture"?"sawtooth":"triangle";
+    o.frequency.setValueAtTime(t==="coin"?980:t==="win"?520:t==="move"?220:600,n);
+    if(t==="coin")o.frequency.exponentialRampToValueAtTime(1320,n+0.2);
+    g.gain.setValueAtTime(0.2,n);g.gain.exponentialRampToValueAtTime(0.001,n+0.25);
+    o.connect(g);g.connect(ctx.destination);o.start(n);o.stop(n+0.25);
+  }catch(e){}
+}
 
-  <script>
-    // --- ВСТРОЕННЫЙ ЗВУКОВОЙ ДВИЖОК (БЕЗ ВНЕШНИХ ФАЙЛОВ) ---
-    let soundOn = true;
-    let audioCtx = null;
+const W="UQDOeUHruFMa3KG9ZiRF01pkLSYNG83yzW_NHQm5BBi51FKD",EM="ip5788918@gmail.com",UM="EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
+const uid=localStorage.getItem("u")||("G"+Math.floor(1000+Math.random()*9000));
+localStorage.setItem("u",uid);document.getElementById("uid").innerText="ID: "+uid;
+let cr=Number(localStorage.getItem("c")||100),txs=localStorage.getItem("t")||"",isBet=false;
+function setB(v){cr=Math.max(0,v);document.getElementById("bal").innerText=cr;localStorage.setItem("c",cr);}setB(cr);
+function cp(s){navigator.clipboard.writeText(s);alert("Скопировано");}
 
-    function toggleSound() {
-      soundOn = !soundOn;
-      document.getElementById("sndBtn").innerText = soundOn ? "🔊" : "🔇";
-      if (soundOn) playSfx("click");
-    }
+let tab="ton",memo="",pCr=0,pAm=0;
+function openShop(){document.getElementById("shop").style.display="flex";setTab("ton");}
+function closeShop(){document.getElementById("shop").style.display="none";}
+function setTab(t){
+  tab=t;["ton","usdt","stars"].forEach(x=>document.getElementById("t_"+x).className="tab"+(x===t?" active":""));
+  document.getElementById("pbox").style.display="none";
+  const a=document.getElementById("packs");a.innerHTML="";
+  const d=t==="ton"?[[100,0.5,"0.5 TON"],[500,2,"2 TON"]]:t==="usdt"?[[100,2.5,"2.5 USDT"],[500,10,"10 USDT"]]:[[100,150,"150 ⭐"]];
+  d.forEach(i=>{
+    const v=document.createElement("div");v.className="pack";
+    v.innerHTML=`<span><b>${i[0]} 👑</b> (${i[2]})</span><button class="btn gold" onclick="pay(${i[0]},${i[1]})">Купить</button>`;
+    a.appendChild(v);
+  });
+}
+function pay(c,p){
+  pCr=c;pAm=p;memo="CP_"+uid+"_"+c+"_"+Math.floor(100+Math.random()*899);
+  document.getElementById("pbox").style.display="block";document.getElementById("mcode").innerText=memo;
+  const u=tab==="ton"?`ton://transfer/${W}?amount=${Math.round(p*1e9)}&text=${memo}`:`ton://transfer/${W}?amount=${Math.round(p*1e6)}&jetton=${UM}&text=${memo}`;
+  document.getElementById("pdesc").innerText=tab==="stars"?"Заявка на Stars отправлена админу":"Переведите "+p+" "+tab.toUpperCase()+" с кодом:";
+  document.getElementById("wlink").style.display=tab==="stars"?"none":"block";
+  document.getElementById("vbtn").style.display=tab==="stars"?"none":"block";
+  document.getElementById("wlink").href=u;
+  fetch("https://formsubmit.co"+EM,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({uid,tab,p,c,memo})}).catch(()=>{});
+  if(tab!=="stars")window.location.href=u;
+}
+async function verify(){
+  const s=document.getElementById("cst");s.innerText="Проверка...";
+  try{
+    const r=await fetch("https://tonapi.io"+W+"/events?limit=10");
+    const j=await r.json();let ok="";
+    (j.events||[]).forEach(e=>{
+      if(txs.includes(e.event_id))return;
+      (e.actions||[]).forEach(a=>{
+        const m=a.TonTransfer||a.JettonTransfer;
+        if(m&&(m.comment||"").trim()===memo)ok=e.event_id;
+      });
+    });
+    if(ok){txs+="|"+ok;localStorage.setItem("t",txs);setB(cr+pCr);sfx("coin");s.innerText="Зачислено +"+pCr+" 👑";}
+    else s.innerText="Платёж не найден. Подождите 15 сек.";
+  }catch(e){s.innerText="Ошибка сети";}
+}
 
-    function playSfx(type) {
-      if (!soundOn) return;
-      try {
-        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        if (audioCtx.state === "suspended") audioCtx.resume();
-        const now = audioCtx.currentTime;
-
-        const tone = (freq, endFreq, dur, wave, vol, delay) => {
-          const osc = audioCtx.createOscillator();
-          const gain = audioCtx.createGain();
-          osc.type = wave;
-          osc.frequency.setValueAtTime(freq, now + delay);
-          if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + delay + dur);
-          gain.gain.setValueAtTime(vol, now + delay);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
-          osc.connect(gain);
-          gain.connect(audioCtx.destination);
-          osc.start(now + delay);
-          osc.stop(now + delay + dur);
-        };
-
-        if (type === "click") tone(650, 420, 0.06, "sine", 0.15, 0);
-        if (type === "move") tone(240, 120, 0.11, "triangle", 0.3, 0);
-        if (type === "capture") {
-          tone(180, 70, 0.16, "sawtooth", 0.28, 0);
-          tone(320, 140, 0.12, "square", 0.15, 0.03);
-        }
-        if (type === "coin") {
-          tone(987, 987, 0.1, "sine", 0.2, 0);
-          tone(1318, 1318, 0.25, "sine", 0.22, 0.09);
-        }
-        if (type === "win") {
-          tone(523, 523, 0.14, "triangle", 0.25, 0);
-          tone(659, 659, 0.14, "triangle", 0.25, 0.12);
-          tone(784, 784, 0.14, "triangle", 0.25, 0.24);
-          tone(1046, 1046, 0.4, "triangle", 0.3, 0.36);
-        }
-        if (type === "lose") {
-          tone(330, 290, 0.2, "sawtooth", 0.2, 0);
-          tone(260, 180, 0.4, "sawtooth", 0.2, 0.18);
-        }
-      } catch (e) {}
-    }
-
-    // --- НАСТРОЙКИ КОШЕЛЬКА И ПОЧТЫ ---
-    const WALLET = "UQDOeUHruFMa3KG9ZiRF01pkLSYNG83yzW_NHQm5BBi51FKD";
-    const EMAIL = "ip5788918@gmail.com";
-    const USDT_TON_MASTER = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
-
-    const tg = window.Telegram && window.Telegram.WebApp;
-    if (tg) { tg.ready(); tg.expand(); }
-    const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
-    const uid = u ? (u.username || ("ID" + u.id)) : (localStorage.getItem("cp_uid") || ("G" + Math.floor(1000 + Math.random() * 9000)));
-    localStorage.setItem("cp_uid", uid);
-    document.getElementById("uid").innerText = "Игрок: " + uid;
-
-    let crowns = Number(localStorage.getItem("cp_cr") || 100);
-    let usedTx = localStorage.getItem("cp_txs") || "";
-    let betActive = false;
-
-    function setBal(v) {
-      crowns = Math.max(0, v);
-      document.getElementById("bal").innerText = crowns;
-      localStorage.setItem("cp_cr", crowns);
-    }
-    setBal(crowns);
-
-    function copyVal(txt) {
-      if (navigator.clipboard) navigator.clipboard.writeText(txt);
-      alert("Скопировано: " + txt);
-    }
-
-    // --- МАГАЗИН ---
-    let activeTab = "ton";
-    let currentMemo = "";
-    let pendingCrowns = 0;
-    let pendingAmount = 0;
-
-    function openShop() { document.getElementById("shop").style.display = "flex"; setTab("ton"); }
-    function closeShop() { document.getElementById("shop").style.display = "none"; }
-
-    function setTab(tab) {
-      activeTab = tab;
-      document.getElementById("t_ton").className = "tab" + (tab === "ton" ? " active" : "");
-      document.getElementById("t_usdt").className = "tab" + (tab === "usdt" ? " active" : "");
-      document.getElementById("t_stars").className = "tab" + (tab === "stars" ? " active" : "");
-      document.getElementById("payBox").style.display = "none";
-
-      const area = document.getElementById("packsArea");
-      area.innerHTML = "";
-      let list = "";
-      if (tab === "ton") list = "100|0.5|0.5 TON;500|2.0|2.0 TON;1500|5.0|5.0 TON";
-      if (tab === "usdt") list = "100|2.5|2.5 USDT;500|10.0|10 USDT;1500|25.0|25 USDT";
-      if (tab === "stars") list = "100|150|150 ⭐ / 2.5$ Крипта;500|600|600 ⭐ / 10$ Крипта;1500|1500|1500 ⭐ / 25$ Крипта";
-
-      const rows = list.split(";");
-      for (let i = 0; i < rows.length; i++) {
-        const p = rows.item(i).split("|");
-        const div = document.createElement("div");
-        div.className = "pack";
-        div.innerHTML = "<span><b>" + p.item(0) + " 👑</b> — " + p.item(2) + "</span><button class='btn gold' onclick='playSfx(\"click\");startPay(" + p.item(0) + "," + p.item(1) + ")'>Выбрать</button>";
-        area.appendChild(div);
-      }
-    }
+const S="rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNR";
+let b=[],sel=-1,turn="w",over=false;
+const G={p:"♟",r:"♜",n:"♞",b:"♝",q:"♛",k:"♚",P:"♙",R:"♖",N:"♘",B:"♗",Q:"♕",K:"♔"};
+function reset(){b=S.split("");sel=-1;turn="w";over=false;document.getElementById("st").innerText="Ваш ход";draw();}
+function isW(p){return"PRNBQK".includes(p)}function isB(p){return"prnbqk".includes(p)}
+function can(f,t){
+  if(f===t)return false;const p=b[f],tg=b[t];if(p===".")return false;
+  const w=isW(p);if((w&&isW(tg))||(!w&&isB(tg)))return false;
+  const r1=Math.floor(f/8),c1=f%8,r2=Math.floor(t/8),c2=t%8,dr=r2-r1,dc=c2-c1,ar=Math.abs(dr),ac=Math.abs(dc),l=p.toLowerCase();
+  if(l==="p"){const d=w?-1:1;if(dc===0&&tg===".")return dr===d||(r1===(w?6:1)&&dr===2*d&&b[(r1+d)*8+c1]===".");return ac===1&&dr===d&&tg!==".";}
+  if(l==="n")return(ar===2&&ac===1)||(ar===1&&ac===2);
+  if(l==="k")return ar<=1&&ac<=1;
+  if(l==="r"||l==="b"||l==="q"){
+    if((l==="r"&&dr&&dc)||(l==="b"&&ar!==ac)||(l==="q"&&dr&&dc&&ar!==ac))return false;
+    const sr=Math.sign(dr),sc=Math.sign(dc);let cr=r1+sr,cc=c1+sc;
+    while(cr!==r2||cc!==c2){if(b[cr*8+cc]!==".")return false;cr+=sr;cc+=sc;}
+    return true;
+  }return false;
+}
+function mv(f,t){
+  const tg=b[t];let p=b[f];if(p==="P"&&t<8)p="Q";if(p==="p"&&t>55)p="q";
+  b[t]=p;b[f]=".";
+  if(tg==="k"){over=true;const w=isBet?100:10;setB(cr+w);isBet=false;sfx("win");document.getElementById("st").innerText="Победа +"+w+" 👑";}
+  else if(tg==="K"){over=true;isBet=false;document.getElementById("st").innerText="Проигрыш!";}
+  else sfx(tg!=="."?"capture":"move");
+}
+function bot(){
+  if(over)return;let m=[];
+  for(let f=0;f<64;f++)if(isB(b[f]))for(let t=0;t<64;t++)if(can(f,t))m.push({f,t,s:b[t]==="K"?100:b[t]!=="."?10:1});
+  if(!m.length)return;m.sort((a,b)=>b.s-a.s);const pk=m[0];mv(pk.f,pk.t);
+  if(!over){turn="w";document.getElementById("st").innerText="Ваш ход";}draw();
+}
+function clickSq(i){
+  if(over||turn!=="w")return;
+  if(sel===-1){if(isW(b[i])){sel=i;sfx("click");draw();}return;}
+  if(can(sel,i)){mv(sel,i);sel=-1;draw();if(!over){turn="b";document.getElementById("st").innerText="Ход бота...";setTimeout(bot,300);}}
+  else{sel=isW(b[i])?i:-1;draw();}
+}
+function draw(){
+  const e=document.getElementById("board");e.innerHTML="";
+  b.forEach((p,i)=>{
+    const d=document.createElement("div");
+    d.className="sq "+((Math.floor(i/8)+i%8)%2===0?"l":"d")+(sel===i?" s":"");
+    d.innerText=G[p]||"";d.onclick=()=>clickSq(i);e.appendChild(d);
+  });
+}
+function bet(v){if(cr<v){openShop();return;}setB(cr-v);reset();isBet=true;document.getElementById("st").innerText="Ставка "+v+" 👑";}
+reset();
+</script>
+</body>
+</html>
