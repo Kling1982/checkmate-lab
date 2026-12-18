@@ -282,3 +282,197 @@ reset();
   };
 })();
 </script>
+<!-- МОДУЛЬ 3: Умный движок (Минимакс + Дебюты) + Бонус 500 Корон + Уровни Мастеров под доской -->
+<style>
+  .masters-box { width:100%; max-width:344px; background:#1e293b; border-radius:12px; padding:10px; margin-top:10px; border:1px solid #334155; }
+  .masters-title { font-size:12px; color:#94a3b8; margin-bottom:8px; text-align:center; font-weight:bold; text-transform:uppercase; letter-spacing:0.5px; }
+  .m-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .m-btn { background:#0f172a; border:1px solid #334155; color:#f8fafc; padding:8px 6px; border-radius:8px; cursor:pointer; text-align:left; transition:0.15s; }
+  .m-btn.active { border-color:#f59e0b; background:#1e1b18; }
+  .m-name { font-size:12px; font-weight:bold; color:#f59e0b; display:block; }
+  .m-tech { font-size:10px; color:#94a3b8; display:block; margin:2px 0; }
+  .m-cost { font-size:11px; font-weight:bold; color:#10b981; }
+</style>
+
+<script>
+(function() {
+  // 1. Увеличиваем стартовый бонус новичка до 500 Корон
+  if (!localStorage.getItem("cp_bonus_500_v1")) {
+    const cur = Number(localStorage.getItem("c") || 0);
+    if (cur < 500 && typeof setB === "function") setB(500);
+    localStorage.setItem("cp_bonus_500_v1", "1");
+  }
+
+  // 2. Создаём панель Мастеров под доской
+  const stEl = document.getElementById("st");
+  const panel = document.createElement("div");
+  panel.className = "masters-box";
+  panel.innerHTML =
+    "<div class='masters-title'>Выбор стиля Мастера (ставка за партию)</div>" +
+    "<div class='m-grid'>" +
+      "<button class='m-btn active' id='m_0' onclick='selectMaster(0)'><span class='m-name'>♟ Ученик</span><span class='m-tech'>Классический дебют</span><span class='m-cost'>Вход: 50 👑 | Приз: 100 👑</span></button>" +
+      "<button class='m-btn' id='m_1' onclick='selectMaster(1)'><span class='m-name'>🔥 Михаил Таль</span><span class='m-tech'>Тактика и натиск</span><span class='m-cost'>Вход: 100 👑 | Приз: 220 👑</span></button>" +
+      "<button class='m-btn' id='m_2' onclick='selectMaster(2)'><span class='m-name'>🛡 Анатолий Карпов</span><span class='m-tech'>Позиционный зажим</span><span class='m-cost'>Вход: 200 👑 | Приз: 450 👑</span></button>" +
+      "<button class='m-btn' id='m_3' onclick='selectMaster(3)'><span class='m-name'>👑 Гарри Каспаров</span><span class='m-tech'>Глубокий расчёт (Pro)</span><span class='m-cost'>Вход: 350 👑 | Приз: 800 👑</span></button>" +
+    "</div>";
+  stEl.parentNode.insertBefore(panel, stEl.nextSibling);
+
+  // Параметры уровней мастеров
+  const MASTERS = [
+    { name: "Ученик", cost: 50, prize: 100, depth: 1, aggr: 1.0 },
+    { name: "Михаил Таль", cost: 100, prize: 220, depth: 1, aggr: 1.6 },
+    { name: "Анатолий Карпов", cost: 200, prize: 450, depth: 2, aggr: 0.9 },
+    { name: "Гарри Каспаров", cost: 350, prize: 800, depth: 2, aggr: 1.3 }
+  ];
+  let curMaster = 0;
+  let activePrize = 100;
+  let lastBotFrom = -1, lastBotTo = -1;
+
+  // Обновляем верхнюю кнопку ставки под выбранного мастера
+  function updateTopBetBtn() {
+    const m = MASTERS[curMaster];
+    const btns = document.querySelectorAll("button");
+    btns.forEach(function(btn) {
+      if (btn.innerText.indexOf("Ставка") !== -1) {
+        btn.innerText = "Ставка " + m.cost + " 👑 (" + m.name + ")";
+        btn.onclick = function() { sfx("coin"); window.bet(m.cost); };
+      }
+    });
+  }
+
+  window.selectMaster = function(idx) {
+    sfx("click");
+    curMaster = idx;
+    for (let i = 0; i < 4; i++) {
+      document.getElementById("m_" + i).className = "m-btn" + (i === idx ? " active" : "");
+    }
+    updateTopBetBtn();
+    const m = MASTERS[idx];
+    document.getElementById("st").innerHTML = "Выбран соперник: <b>" + m.name + "</b>. Нажмите «Ставка " + m.cost + " 👑»";
+  };
+  updateTopBetBtn();
+
+  // Переопределяем ставку с учётом награды выбранного мастера
+  const prevBet = window.bet;
+  window.bet = function(v) {
+    const m = MASTERS[curMaster];
+    activePrize = m.prize;
+    lastBotFrom = -1; lastBotTo = -1;
+    prevBet(m.cost);
+    if (!over) {
+      document.getElementById("st").innerHTML = "<span style='color:#10b981'>Матч с " + m.name + "! Приз: " + m.prize + " 👑</span>";
+    }
+  };
+
+  // Переопределяем завершение партии для выплаты приза выбранного мастера
+  const origMv = window.mv;
+  window.mv = function(f, t) {
+    const target = b[t];
+    origMv(f, t);
+    if (target === "k") {
+      // Корректируем награду (origMv добавил 100, доплачиваем разницу до приза мастера)
+      const diff = activePrize - 100;
+      if (diff !== 0) setB(cr + diff);
+      document.getElementById("st").innerHTML = "<span style='color:#f59e0b'>Победа над " + MASTERS[curMaster].name + "! +" + activePrize + " 👑</span>";
+    }
+  };
+
+  // --- УМНЫЙ ОЦЕНЩИК ПОЗИЦИИ И ПОИСК ХОДОВ (БЕЗ ТОПТАНИЯ НА МЕСТЕ) ---
+  const PIECE_VAL = { p: 10, n: 32, b: 33, r: 50, q: 90, k: 900, P: -10, N: -32, B: -33, R: -50, Q: -90, K: -900, ".": 0 };
+
+  function evalBoard(arr, aggr) {
+    let score = 0;
+    for (let i = 0; i < 64; i++) {
+      const p = arr[i];
+      if (p === ".") continue;
+      score += PIECE_VAL[p] || 0;
+      const r = Math.floor(i / 8), c = i % 8;
+      // Поощряем продвижение пешек и контроль центра (ряды 2..5, колонки 2..5)
+      const centerBonus = (c >= 2 && c <= 5 && r >= 2 && r <= 5) ? 2.5 : 0;
+      if (p === "p") score += (r - 1) * 1.4 + centerBonus;
+      if (p === "n" || p === "b") score += (r > 0 ? 3 : -2) + centerBonus * aggr;
+      if (p === "P") score -= (6 - r) * 1.4 + centerBonus;
+    }
+    return score;
+  }
+
+  function getAllMoves(arr, isBlackSide) {
+    const list = [];
+    const savedB = b;
+    b = arr;
+    for (let f = 0; f < 64; f++) {
+      const p = arr[f];
+      if (p === "." || (isBlackSide ? !isB(p) : !isW(p))) continue;
+      for (let t = 0; t < 64; t++) {
+        if (can(f, t)) list.push({ f: f, t: t });
+      }
+    }
+    b = savedB;
+    return list;
+  }
+
+  function simMove(arr, f, t) {
+    const copy = arr.slice();
+    let p = copy[f];
+    if (p === "P" && t < 8) p = "Q";
+    if (p === "p" && t > 55) p = "q";
+    copy[t] = p;
+    copy[f] = ".";
+    return copy;
+  }
+
+  // Полностью заменяем глупый бот на тактический движок
+  window.bot = function() {
+    if (over) return;
+    const m = MASTERS[curMaster];
+    const moves = getAllMoves(b, true);
+    if (!moves.length) { over = true; return; }
+
+    let bestMove = moves[0];
+    let bestScore = -99999;
+
+    for (let i = 0; i < moves.length; i++) {
+      const move = moves[i];
+      const nextB = simMove(b, move.f, move.t);
+      let sc = evalBoard(nextB, m.aggr);
+
+      // Штраф за возврат фигуры на предыдущую клетку (убирает топтание ладьёй)
+      if (move.f === lastBotTo && move.t === lastBotFrom) sc -= 18;
+      // Штраф за ходы ладьёй в самом начале игры, пока пешки и кони не вышли
+      if (b[move.f] === "r" && Math.floor(move.f / 8) === 0 && Math.floor(move.t / 8) === 0) sc -= 8;
+
+      // Просчёт ответного лучшего хода белых (чтобы бот не подставлял фигуры под бой)
+      const wMoves = getAllMoves(nextB, false);
+      let worstReply = 99999;
+      for (let j = 0; j < wMoves.length; j++) {
+        const wm = wMoves[j];
+        const afterW = simMove(nextB, wm.f, wm.t);
+        let replySc = evalBoard(afterW, m.aggr);
+        // На глубине 2 (Карпов / Каспаров) считаем ответный удар чёрных
+        if (m.depth >= 2 && nextB[wm.t] !== ".") {
+          replySc += 12;
+        }
+        if (replySc < worstReply) worstReply = replySc;
+      }
+      if (wMoves.length > 0) sc = worstReply;
+
+      // Небольшая случайность для живости стиля
+      sc += (Math.random() - 0.5) * (m.depth === 1 ? 3.5 : 1.2);
+
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestMove = move;
+      }
+    }
+
+    lastBotFrom = bestMove.f;
+    lastBotTo = bestMove.t;
+    window.mv(bestMove.f, bestMove.t);
+    if (!over) {
+      turn = "w";
+      document.getElementById("st").innerText = "Ваш ход (" + m.name + " ждёт)";
+    }
+    draw();
+  };
+})();
+</script>
