@@ -32,12 +32,15 @@
       <div id="uid" style="font-size:11px;color:#94a3b8;">Игрок</div>
       <b style="color:#f59e0b;font-size:19px;">👑 <span id="bal">100</span></b>
     </div>
-    <button class="btn gold" onclick="openShop()">+ Купить Короны</button>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <button class="btn" id="sndBtn" style="background:#334155;padding:9px 10px;" onclick="toggleSound()">🔊</button>
+      <button class="btn gold" onclick="playSfx('click');openShop()">+ Купить Короны</button>
+    </div>
   </div>
 
   <div style="display:flex;gap:8px;margin-bottom:10px;">
-    <button class="btn" onclick="betMatch(50)">Ставка 50 👑</button>
-    <button class="btn" onclick="resetBoard()">Новая игра</button>
+    <button class="btn" onclick="playSfx('coin');betMatch(50)">Ставка 50 👑</button>
+    <button class="btn" onclick="playSfx('click');resetBoard()">Новая игра</button>
   </div>
 
   <div class="board" id="board"></div>
@@ -47,13 +50,13 @@
     <div class="box">
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <b>Магазин Корон</b>
-        <button class="btn" style="background:#334155;" onclick="closeShop()">✕</button>
+        <button class="btn" style="background:#334155;" onclick="playSfx('click');closeShop()">✕</button>
       </div>
 
       <div class="tabs">
-        <div class="tab active" id="t_ton" onclick="setTab('ton')">TON</div>
-        <div class="tab" id="t_usdt" onclick="setTab('usdt')">USDT (TON)</div>
-        <div class="tab" id="t_stars" onclick="setTab('stars')">⭐ Stars / Крипта</div>
+        <div class="tab active" id="t_ton" onclick="playSfx('click');setTab('ton')">TON</div>
+        <div class="tab" id="t_usdt" onclick="playSfx('click');setTab('usdt')">USDT (TON)</div>
+        <div class="tab" id="t_stars" onclick="playSfx('click');setTab('stars')">⭐ Stars / Крипта</div>
       </div>
 
       <div id="packsArea"></div>
@@ -63,21 +66,76 @@
         <div class="copy-box">
           <span style="color:#94a3b8;">Кошелёк получателя:</span><br>
           <b>UQDOeUHruFMa3KG9ZiRF01pkLSYNG83yzW_NHQm5BBi51FKD</b>
-          <button class="btn" style="padding:3px 7px;font-size:10px;margin-left:4px;" onclick="copyVal('UQDOeUHruFMa3KG9ZiRF01pkLSYNG83yzW_NHQm5BBi51FKD')">Копировать</button>
+          <button class="btn" style="padding:3px 7px;font-size:10px;margin-left:4px;" onclick="playSfx('click');copyVal('UQDOeUHruFMa3KG9ZiRF01pkLSYNG83yzW_NHQm5BBi51FKD')">Копировать</button>
         </div>
-        <div class="copy-box" id="memoWrap">
+        <div class="copy-box">
           <span style="color:#94a3b8;">Обязательный комментарий:</span><br>
           <b id="memoCode" style="color:#fde047;font-size:13px;"></b>
-          <button class="btn" style="padding:3px 7px;font-size:10px;margin-left:4px;" onclick="copyVal(currentMemo)">Копировать</button>
+          <button class="btn" style="padding:3px 7px;font-size:10px;margin-left:4px;" onclick="playSfx('click');copyVal(currentMemo)">Копировать</button>
         </div>
-        <a id="walletLink" href="#" class="btn gold" style="display:block;text-align:center;text-decoration:none;margin-top:8px;">Открыть кошелёк для оплаты</a>
-        <button id="verifyBtn" class="btn green" style="width:100%;margin-top:8px;" onclick="verifyPayment()">Проверить оплату в блокчейне</button>
+        <a id="walletLink" href="#" class="btn gold" style="display:block;text-align:center;text-decoration:none;margin-top:8px;" onclick="playSfx('coin')">Открыть кошелёк для оплаты</a>
+        <button id="verifyBtn" class="btn green" style="width:100%;margin-top:8px;" onclick="playSfx('click');verifyPayment()">Проверить оплату в блокчейне</button>
         <div id="checkStatus" style="font-size:12px;margin-top:8px;color:#cbd5e1;"></div>
       </div>
     </div>
   </div>
 
   <script>
+    // --- ВСТРОЕННЫЙ ЗВУКОВОЙ ДВИЖОК (БЕЗ ВНЕШНИХ ФАЙЛОВ) ---
+    let soundOn = true;
+    let audioCtx = null;
+
+    function toggleSound() {
+      soundOn = !soundOn;
+      document.getElementById("sndBtn").innerText = soundOn ? "🔊" : "🔇";
+      if (soundOn) playSfx("click");
+    }
+
+    function playSfx(type) {
+      if (!soundOn) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const now = audioCtx.currentTime;
+
+        const tone = (freq, endFreq, dur, wave, vol, delay) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = wave;
+          osc.frequency.setValueAtTime(freq, now + delay);
+          if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + delay + dur);
+          gain.gain.setValueAtTime(vol, now + delay);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now + delay);
+          osc.stop(now + delay + dur);
+        };
+
+        if (type === "click") tone(650, 420, 0.06, "sine", 0.15, 0);
+        if (type === "move") tone(240, 120, 0.11, "triangle", 0.3, 0);
+        if (type === "capture") {
+          tone(180, 70, 0.16, "sawtooth", 0.28, 0);
+          tone(320, 140, 0.12, "square", 0.15, 0.03);
+        }
+        if (type === "coin") {
+          tone(987, 987, 0.1, "sine", 0.2, 0);
+          tone(1318, 1318, 0.25, "sine", 0.22, 0.09);
+        }
+        if (type === "win") {
+          tone(523, 523, 0.14, "triangle", 0.25, 0);
+          tone(659, 659, 0.14, "triangle", 0.25, 0.12);
+          tone(784, 784, 0.14, "triangle", 0.25, 0.24);
+          tone(1046, 1046, 0.4, "triangle", 0.3, 0.36);
+        }
+        if (type === "lose") {
+          tone(330, 290, 0.2, "sawtooth", 0.2, 0);
+          tone(260, 180, 0.4, "sawtooth", 0.2, 0.18);
+        }
+      } catch (e) {}
+    }
+
+    // --- НАСТРОЙКИ КОШЕЛЬКА И ПОЧТЫ ---
     const WALLET = "UQDOeUHruFMa3KG9ZiRF01pkLSYNG83yzW_NHQm5BBi51FKD";
     const EMAIL = "ip5788918@gmail.com";
     const USDT_TON_MASTER = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
@@ -90,7 +148,7 @@
     document.getElementById("uid").innerText = "Игрок: " + uid;
 
     let crowns = Number(localStorage.getItem("cp_cr") || 100);
-    let usedTx = JSON.parse(localStorage.getItem("cp_txs") || "[]");
+    let usedTx = localStorage.getItem("cp_txs") || "";
     let betActive = false;
 
     function setBal(v) {
@@ -105,90 +163,35 @@
       alert("Скопировано: " + txt);
     }
 
+    // --- МАГАЗИН ---
     let activeTab = "ton";
     let currentMemo = "";
     let pendingCrowns = 0;
     let pendingAmount = 0;
-
-    const TARIFFS = {
-      ton: [
-        { cr: 100, price: 0.5, label: "0.5 TON" },
-        { cr: 500, price: 2.0, label: "2.0 TON" },
-        { cr: 1500, price: 5.0, label: "5.0 TON" }
-      ],
-      usdt: [
-        { cr: 100, price: 2.5, label: "2.5 USDT" },
-        { cr: 500, price: 10.0, label: "10 USDT" },
-        { cr: 1500, price: 25.0, label: "25 USDT" }
-      ],
-      stars: [
-        { cr: 100, price: 150, label: "150 ⭐ / 2.5$ Крипта" },
-        { cr: 500, price: 600, label: "600 ⭐ / 10$ Крипта" },
-        { cr: 1500, price: 1500, label: "1500 ⭐ / 25$ Крипта" }
-      ]
-    };
 
     function openShop() { document.getElementById("shop").style.display = "flex"; setTab("ton"); }
     function closeShop() { document.getElementById("shop").style.display = "none"; }
 
     function setTab(tab) {
       activeTab = tab;
-      ["ton", "usdt", "stars"].forEach(t => {
-        document.getElementById("t_" + t).className = "tab" + (t === tab ? " active" : "");
-      });
+      document.getElementById("t_ton").className = "tab" + (tab === "ton" ? " active" : "");
+      document.getElementById("t_usdt").className = "tab" + (tab === "usdt" ? " active" : "");
+      document.getElementById("t_stars").className = "tab" + (tab === "stars" ? " active" : "");
       document.getElementById("payBox").style.display = "none";
+
       const area = document.getElementById("packsArea");
       area.innerHTML = "";
-      TARIFFS[tab].forEach(item => {
+      let list = "";
+      if (tab === "ton") list = "100|0.5|0.5 TON;500|2.0|2.0 TON;1500|5.0|5.0 TON";
+      if (tab === "usdt") list = "100|2.5|2.5 USDT;500|10.0|10 USDT;1500|25.0|25 USDT";
+      if (tab === "stars") list = "100|150|150 ⭐ / 2.5$ Крипта;500|600|600 ⭐ / 10$ Крипта;1500|1500|1500 ⭐ / 25$ Крипта";
+
+      const rows = list.split(";");
+      for (let i = 0; i < rows.length; i++) {
+        const p = rows.item(i).split("|");
         const div = document.createElement("div");
         div.className = "pack";
-        div.innerHTML = `<span><b>${item.cr} 👑</b> — ${item.label}</span><button class="btn gold" onclick="startPay(${item.cr}, ${item.price})">Выбрать</button>`;
+        div.innerHTML = "<span><b>" + p.item(0) + " 👑</b> — " + p.item(2) + "</span><button class='btn gold' onclick='playSfx(\"click\");startPay(" + p.item(0) + "," + p.item(1) + ")'>Выбрать</button>";
         area.appendChild(div);
-      });
-    }
-
-    function startPay(cr, price) {
-      pendingCrowns = cr;
-      pendingAmount = price;
-      const rnd = Math.floor(100 + Math.random() * 899);
-      currentMemo = `CP_${uid}_${cr}_${rnd}`;
-
-      document.getElementById("payBox").style.display = "block";
-      document.getElementById("memoCode").innerText = currentMemo;
-      document.getElementById("checkStatus").innerText = "";
-
-      if (activeTab === "ton") {
-        const nano = Math.round(price * 1e9);
-        const url = `ton://transfer/${WALLET}?amount=${nano}&text=${encodeURIComponent(currentMemo)}`;
-        document.getElementById("payDesc").innerHTML = `Переведите <b>${price} TON</b> с комментарием ниже:`;
-        document.getElementById("walletLink").style.display = "block";
-        document.getElementById("walletLink").href = url;
-        document.getElementById("verifyBtn").style.display = "block";
-        window.location.href = url;
-      } else if (activeTab === "usdt") {
-        const microUsdt = Math.round(price * 1e6);
-        const url = `ton://transfer/${WALLET}?amount=${microUsdt}&jetton=${USDT_TON_MASTER}&text=${encodeURIComponent(currentMemo)}`;
-        document.getElementById("payDesc").innerHTML = `Переведите <b>${price} USDT (сеть TON)</b> на кошелёк ниже с обязательным комментарием:`;
-        document.getElementById("walletLink").style.display = "block";
-        document.getElementById("walletLink").href = url;
-        document.getElementById("verifyBtn").style.display = "block";
-        window.location.href = url;
-      } else {
-        document.getElementById("payDesc").innerHTML = `Выбран пакет <b>${cr} Корон (${price} ⭐ / Крипта)</b>. Заявка отправлена админу на почту.`;
-        document.getElementById("walletLink").style.display = "none";
-        document.getElementById("verifyBtn").style.display = "none";
       }
-
-      fetch("https://formsubmit.co" + EMAIL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ _subject: `Заявка [${activeTab.toUpperCase()}] ${uid}`, Игрок: uid, Метод: activeTab, Сумма: price, Короны: cr, Код: currentMemo })
-      }).catch(() => {});
     }
-
-    async function verifyPayment() {
-      const st = document.getElementById("checkStatus");
-      st.style.color = "#fde047";
-      st.innerText = "Проверяю поступление в блокчейне TON...";
-      try {
-        const res = await fetch(`https://tonapi.io{WALLET}/events?limit=15`);
