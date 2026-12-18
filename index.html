@@ -752,3 +752,86 @@ reset();
   };
 })();
 </script>
+<!-- МОДУЛЬ 5: Анти-чит защита (подпись баланса + анти-кликер + анти-сворачивание) -->
+<script>
+(function() {
+  const SECRET_SALT = "CP_KING_SHIELD_2026_9941";
+
+  // Вычисление контрольной подписи баланса
+  function signBalance(val, uidStr) {
+    const raw = SECRET_SALT + "_" + val + "_" + uidStr;
+    let hash = 0;
+    for (let i = 0; i < raw.length; i++) {
+      hash = ((hash << 5) - hash) + raw.charCodeAt(i);
+      hash |= 0;
+    }
+    return String(hash);
+  }
+
+  const curUid = localStorage.getItem("u") || "guest";
+  let verifiedCrowns = Number(localStorage.getItem("c") || 500);
+
+  // Первичная подпись при установке модуля
+  if (!localStorage.getItem("cp_sig")) {
+    localStorage.setItem("cp_sig", signBalance(verifiedCrowns, curUid));
+  }
+
+  // Перехватываем функцию изменения баланса для жесткой привязки к подписи
+  const origSetB = window.setB;
+  window.setB = function(newVal) {
+    const cleanVal = Math.max(0, Math.floor(Number(newVal) || 0));
+    verifiedCrowns = cleanVal;
+    localStorage.setItem("cp_sig", signBalance(cleanVal, curUid));
+    if (typeof origSetB === "function") origSetB(cleanVal);
+  };
+
+  // Проверка целостности баланса каждые 2 секунды (защита от редактирования localStorage)
+  setInterval(function() {
+    const storedVal = Number(localStorage.getItem("c") || 0);
+    const storedSig = localStorage.getItem("cp_sig") || "";
+    const expectedSig = signBalance(storedVal, curUid);
+    if (storedSig !== expectedSig) {
+      // Обнаружена подмена памяти — откат к последнему подтверждённому балансу
+      localStorage.setItem("c", String(verifiedCrowns));
+      localStorage.setItem("cp_sig", signBalance(verifiedCrowns, curUid));
+      const balEl = document.getElementById("bal");
+      if (balEl) balEl.innerText = String(verifiedCrowns);
+      const stEl = document.getElementById("st");
+      if (stEl) stEl.innerHTML = "<span style='color:#ef4444'>⚠️ Анти-чит: попытка подмены баланса заблокирована!</span>";
+    }
+  }, 2000);
+
+  // Защита от автокликеров и программных кликов (быстрее 120 мс)
+  let lastTapTime = 0;
+  document.addEventListener("click", function(e) {
+    const now = Date.now();
+    if (!e.isTrusted || (now - lastTapTime < 120)) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      return false;
+    }
+    lastTapTime = now;
+  }, true);
+
+  // Анти-подсказчик: контроль сворачивания вкладки во время активной партии
+  let blurCount = 0;
+  document.addEventListener("visibilitychange", function() {
+    if (document.hidden && typeof over !== "undefined" && !over) {
+      blurCount++;
+      if (blurCount >= 3) {
+        over = true;
+        blurCount = 0;
+        const stEl = document.getElementById("st");
+        if (stEl) stEl.innerHTML = "<span style='color:#ef4444;font-weight:bold'>⚠️ Партия прервана анти-читом (многократный выход из игры)</span>";
+      }
+    }
+  });
+
+  // Блокировка горячих клавиш консоли разработчика
+  document.addEventListener("keydown", function(e) {
+    if (e.key === "F12" || (e.ctrlKey && e.shiftKey && (e.key === "I" || e.key === "J" || e.key === "C"))) {
+      e.preventDefault();
+    }
+  });
+})();
+</script>
