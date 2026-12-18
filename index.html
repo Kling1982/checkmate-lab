@@ -221,3 +221,64 @@ reset();
   }
 })();
 </script>
+<!-- МОДУЛЬ 2: Тест +100 Корон + Исправление баланса и ставки + Магазин только по кнопке -->
+<script>
+(function() {
+  // 1. Начисляем +100 тестовых Корон один раз
+  if (!localStorage.getItem("cp_test_bonus_100")) {
+    const cur = Number(localStorage.getItem("c") || 0);
+    if (typeof setB === "function") setB(cur + 100);
+    localStorage.setItem("cp_test_bonus_100", "1");
+  }
+
+  // 2. Перехватываем кнопку ставки 50 Корон и фиксируем ставку
+  let paidStake = false;
+  const origBet = window.bet;
+  window.bet = function(v) {
+    const curBal = Number(document.getElementById("bal").innerText || localStorage.getItem("c") || 0);
+    if (curBal < v) {
+      sfx("click");
+      document.getElementById("st").innerHTML = "<span style='color:#f87171'>Недостаточно Корон! Нажмите «+ Короны» вверху.</span>";
+      return;
+    }
+    paidStake = true;
+    if (typeof origBet === "function") origBet(v);
+    document.getElementById("st").innerHTML = "<span style='color:#10b981'>Ставка " + v + " 👑 принята! Ваш ход (Белые)</span>";
+  };
+
+  // 3. Разрешаем ходы после ставки и НЕ открываем магазин автоматически
+  const baseClickSq = window.clickSq;
+  // Восстанавливаем исходный обработчик клика, минуя старую блокировку из Модуля 1
+  const squares = document.getElementById("board");
+  window.clickSq = function(i) {
+    if (!paidStake) {
+      sfx("click");
+      document.getElementById("st").innerHTML = "<span style='color:#f59e0b'>Сначала нажмите «Ставка 50 👑» для старта партии</span>";
+      return;
+    }
+    // Вызываем логику хода напрямую
+    if (over || turn !== "w") return;
+    if (sel === -1) {
+      if (isW(b[i])) { sel = i; sfx("click"); draw(); }
+      return;
+    }
+    if (can(sel, i)) {
+      mv(sel, i);
+      sel = -1;
+      draw();
+      if (over) paidStake = false;
+      if (!over) {
+        turn = "b";
+        document.getElementById("st").innerText = "Ход бота...";
+        setTimeout(function() {
+          bot();
+          if (over) paidStake = false;
+        }, 300);
+      }
+    } else {
+      sel = isW(b[i]) ? i : -1;
+      draw();
+    }
+  };
+})();
+</script>
