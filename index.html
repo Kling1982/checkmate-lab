@@ -237,3 +237,79 @@ try{init();}catch(e){var el=document.getElementById('errorDisplay');if(el){el.st
 </script>
 </body>
 </html>
+/* ============================================================
+   CHESSPRO PATCH: Кнопка «Открыть Telegram Wallet» для TON
+   Вставить в конец <script> (перед </script>)
+   ============================================================ */
+(function(){
+  if(window.__CHESSPRO_WALLET_PATCH__) return;
+  window.__CHESSPRO_WALLET_PATCH__ = true;
+
+  var origRender = window.renderMethodContent;
+  if(typeof origRender !== 'function'){
+    console.warn('[walletPatch] renderMethodContent не найдена');
+    return;
+  }
+
+  window.renderMethodContent = function(){
+    origRender.apply(this, arguments);
+
+    if(typeof shopState === 'undefined' || shopState.method !== 'TON') return;
+    var el = document.getElementById('methodContent');
+    if(!el) return;
+    var tonBtn = el.querySelector('#openWalletBtn');
+    if(!tonBtn) return;
+    if(el.querySelector('#openWalletBtn2')) return; // уже добавлена
+
+    var newBtn = document.createElement('button');
+    newBtn.className = 'open-wallet-btn';
+    newBtn.id = 'openWalletBtn2';
+    newBtn.textContent = 'Открыть Telegram Wallet';
+    newBtn.style.background = 'linear-gradient(135deg,#0088cc,#006699)';
+    newBtn.style.boxShadow = '0 2px 10px rgba(0,136,204,.35)';
+    tonBtn.parentNode.insertBefore(newBtn, tonBtn.nextSibling);
+
+    var lastClick = 0;
+    newBtn.addEventListener('click', function(e){
+      e.preventDefault();
+      var now = Date.now();
+      if(now - lastClick < 600) return;
+      lastClick = now;
+
+      // 1) Копируем memo в буфер — пользователь вставит его вручную в кошельке
+      try { navigator.clipboard.writeText(shopState.memo); } catch(err){}
+
+      // 2) Открываем @wallet
+      var walletUrl = 'https://t.me/wallet';
+      var opened = false;
+      if(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.openLink){
+        try {
+          window.Telegram.WebApp.openLink(walletUrl, { try_instant_view: false, external: true });
+          opened = true;
+        } catch(err){}
+      }
+      if(!opened){
+        try { window.open(walletUrl, '_blank'); } catch(err){}
+      }
+
+      // 3) Инструкция под кнопкой
+      var msgEl = document.getElementById('payMsg');
+      if(msgEl){
+        msgEl.className = 'pay-msg info';
+        msgEl.innerHTML =
+          '📋 <b style="color:#9aff9a">Memo скопирован в буфер обмена.</b><br><br>' +
+          'В Telegram Wallet → «Отправить» → вставьте:<br>' +
+          '• Адрес: <b style="color:#f0c040;word-break:break-all">' + TON_ADDRESS + '</b><br>' +
+          '• Сумма: <b style="color:#f0c040">' + shopState.pkg.ton + ' TON</b><br>' +
+          '• Комментарий: <b style="color:#9abaff;word-break:break-all">' + shopState.memo + '</b> (уже в буфере)<br><br>' +
+          'После отправки вернитесь и нажмите «Проверить оплату».';
+      }
+
+      console.log('[walletPatch] opened Telegram Wallet, memo copied');
+    });
+
+    console.log('[walletPatch] кнопка Telegram Wallet добавлена');
+  };
+
+  console.log('[walletPatch] patch loaded');
+})();
