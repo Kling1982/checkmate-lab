@@ -145,7 +145,7 @@ body{background:radial-gradient(ellipse at top,#1a1a35 0%,#0f0f1e 60%);backgroun
 </div>
 <script>
 window.addEventListener('error',function(e){var el=document.getElementById('errorDisplay');if(el){el.style.display='block';el.textContent='⚠ JS ERROR: '+e.message+' (line '+e.lineno+')';}});
-window.addEventListener('unhandledrejection',function(e){var el=document.getElementById('errorDisplay');if(el){el.style.display='block';el.textContent='⚠ PROMISE ERROR: '+(e.reason&&e.reason.message||e.reason);}});
+window.addEventListener('unhandledrejection',function(e){var msg=(e.reason&&e.reason.message)||String(e.reason);if(msg.indexOf('Failed to fetch')>=0||msg.indexOf('NetworkError')>=0){e.preventDefault();return;}var el=document.getElementById('errorDisplay');if(el){el.style.display='block';el.textContent='⚠ PROMISE ERROR: '+msg;}});
 var MemStore={};
 var LS={get:function(k){try{return localStorage.getItem(k);}catch(e){return MemStore[k]!==undefined?String(MemStore[k]):null;}},set:function(k,v){try{localStorage.setItem(k,v);}catch(e){MemStore[k]=v;}}};
 function getPlayerInfo(){try{if(window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.initDataUnsafe&&window.Telegram.WebApp.initDataUnsafe.user){var u=window.Telegram.WebApp.initDataUnsafe.user;try{window.Telegram.WebApp.ready();window.Telegram.WebApp.expand();}catch(e){}return{id:String(u.id),username:u.username||('user'+u.id)};}}catch(e){}var id=LS.get('cp_uid');if(!id){id='u'+Math.floor(Math.random()*1e9);LS.set('cp_uid',id);}return{id:id,username:'Player'+id.slice(-4)};}
@@ -185,51 +185,21 @@ function openShop(){Sound.init();shopState={stage:'packages',pkg:null,method:nul
 function closeShop(){document.getElementById('shop').classList.remove('open');}
 function renderShop(){var el=document.getElementById('shopInner');if(shopState.stage==='packages'){var html='<div class="shop-handle"></div><div class="shop-title">👑 Магазин Корон</div><div class="shop-subtitle">Выберите пакет для пополнения</div>';for(var i=0;i<PACKAGES.length;i++){var p=PACKAGES[i];html+='<button class="pkg-card" data-pkg="'+i+'"><div class="pkg-left"><span class="pkg-crowns">👑 '+p.crowns.toLocaleString('ru-RU')+'</span></div><div class="pkg-right"><div class="pkg-price">'+p.ton+' TON</div><div class="pkg-price-alt">≈ '+p.usdt+' USDT</div></div></button>';}html+='<button class="shop-close" id="shopClose">Закрыть</button>';el.innerHTML=html;var pkgs=el.querySelectorAll('.pkg-card');for(var j=0;j<pkgs.length;j++){(function(btn){btn.addEventListener('click',function(){shopState.pkg=PACKAGES[parseInt(btn.dataset.pkg)];shopState.stage='method';shopState.method=null;renderShop();});})(pkgs[j]);}el.querySelector('#shopClose').addEventListener('click',closeShop);}else{var p2=shopState.pkg;var html2='<div class="shop-handle"></div><button class="shop-back" id="backBtn">← Назад к пакетам</button><div class="shop-title">👑 '+p2.crowns.toLocaleString('ru-RU')+' Корон</div><div class="shop-subtitle">Выберите способ оплаты</div>';html2+='<div class="tabs"><div class="tab'+(shopState.method==='TON'?' active':'')+'" data-method="TON">TON</div><div class="tab'+(shopState.method==='USDT'?' active':'')+'" data-method="USDT">USDT</div><div class="tab'+(shopState.method==='STARS'?' active':'')+'" data-method="STARS">Stars</div></div>';html2+='<div id="methodContent"></div>';el.innerHTML=html2;el.querySelector('#backBtn').addEventListener('click',function(){shopState.stage='packages';renderShop();});var tabs=el.querySelectorAll('.tab');for(var k=0;k<tabs.length;k++){(function(t){t.addEventListener('click',function(){shopState.method=t.dataset.method;generateMemo();renderShop();});})(tabs[k]);}if(shopState.method)renderMethodContent();}}
 function generateMemo(){var rnd=Math.floor(Math.random()*1000000);shopState.memo='CP_'+PLAYER.id+'_'+shopState.pkg.crowns+'_'+rnd;}
-function renderMethodContent(){var el=document.getElementById('methodContent');if(!el)return;var m=shopState.method;if(!shopState.memo)generateMemo();if(m==='TON'){el.innerHTML='<div class="pay-info"><div class="pay-row"><div class="pay-label">Сумма</div><div class="pay-value"><span class="text">'+shopState.pkg.ton+' TON</span></div></div><div class="pay-row"><div class="pay-label">Кошелёк получателя</div><div class="pay-value"><span class="text">'+TON_ADDRESS+'</span><button class="copy-btn" data-copy="'+TON_ADDRESS+'">Копировать</button></div></div><div class="pay-row"><div class="pay-label">Комментарий (обязательно)</div><div class="pay-value"><span class="text">'+shopState.memo+'</span><button class="copy-btn" data-copy="'+shopState.memo+'">Копировать</button></div></div></div><button class="open-wallet-btn" id="openWalletBtn">Открыть кошелёк</button><button class="check-btn" id="checkBtn">Проверить оплату</button><div class="pay-msg info" id="payMsg">После перевода нажмите «Проверить»</div>';}else if(m==='USDT'){el.innerHTML='<div class="pay-info"><div class="pay-row"><div class="pay-label">Сумма</div><div class="pay-value"><span class="text">'+shopState.pkg.usdt+' USDT</span></div></div><div class="pay-row"><div class="pay-label">Jetton контракт</div><div class="pay-value"><span class="text">'+USDT_JETTON+'</span><button class="copy-btn" data-copy="'+USDT_JETTON+'">Копировать</button></div></div><div class="pay-row"><div class="pay-label">Кошелёк получателя</div><div class="pay-value"><span class="text">'+TON_ADDRESS+'</span><button class="copy-btn" data-copy="'+TON_ADDRESS+'">Копировать</button></div></div><div class="pay-row"><div class="pay-label">Комментарий (обязательно)</div><div class="pay-value"><span class="text">'+shopState.memo+'</span><button class="copy-btn" data-copy="'+shopState.memo+'">Копировать</button></div></div></div><button class="check-btn" id="checkBtn">Проверить оплату</button><div class="pay-msg info" id="payMsg">После перевода нажмите «Проверить»</div>';}else{el.innerHTML='<div class="pay-info"><div class="pay-row"><div class="pay-label">Пакет</div><div class="pay-value"><span class="text">'+shopState.pkg.crowns.toLocaleString('ru-RU')+' Корон</span></div></div><div class="pay-row"><div class="pay-label">Сумма к оплате</div><div class="pay-value"><span class="text">'+shopState.pkg.usdt+' USDT (эквивалент)</span></div></div><div class="pay-row"><div class="pay-label">Ваш комментарий</div><div class="pay-value"><span class="text">'+shopState.memo+'</span><button class="copy-btn" data-copy="'+shopState.memo+'">Копировать</button></div></div></div><button class="check-btn" id="checkBtn">Отправить заявку администратору</button><div class="pay-msg info" id="payMsg">Заявка будет обработана вручную</div>';}var copies=el.querySelectorAll('.copy-btn');for(var i=0;i<copies.length;i++){(function(b){b.addEventListener('click',function(){var text=b.dataset.copy;try{if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text);}catch(e){}b.textContent='✓ Готово';b.classList.add('copied');setTimeout(function(){b.textContent='Копировать';b.classList.remove('copied');},1200);Sound.click();});})(copies[i]);}var checkBtn=el.querySelector('#checkBtn');if(checkBtn)checkBtn.addEventListener('click',onCheckPayment);var owBtn=el.querySelector('#openWalletBtn');if(owBtn)owBtn.addEventListener('click',function(e){e.preventDefault();openWalletUniversal();});}
+function renderMethodContent(){var el=document.getElementById('methodContent');if(!el)return;var m=shopState.method;if(!shopState.memo)generateMemo();
+if(m==='TON'){el.innerHTML='<div class="pay-info"><div class="pay-row"><div class="pay-label">Сумма</div><div class="pay-value"><span class="text">'+shopState.pkg.ton+' TON</span></div></div><div class="pay-row"><div class="pay-label">Кошелёк получателя</div><div class="pay-value"><span class="text">'+TON_ADDRESS+'</span><button class="copy-btn" data-copy="'+TON_ADDRESS+'">Копировать</button></div></div><div class="pay-row"><div class="pay-label">Комментарий (обязательно)</div><div class="pay-value"><span class="text">'+shopState.memo+'</span><button class="copy-btn" data-copy="'+shopState.memo+'">Копировать</button></div></div></div><button class="open-wallet-btn" id="openWalletBtn">Открыть Tonkeeper</button><button class="open-wallet-btn" id="openWalletBtn2" style="background:linear-gradient(135deg,#0088cc,#006699);box-shadow:0 2px 10px rgba(0,136,204,.35);margin-top:6px">Открыть Telegram Wallet</button><button class="check-btn" id="checkBtn">Проверить оплату</button><div class="pay-msg info" id="payMsg">После перевода нажмите «Проверить»</div>';}
+else if(m==='USDT'){el.innerHTML='<div class="pay-info"><div class="pay-row"><div class="pay-label">Сумма</div><div class="pay-value"><span class="text">'+shopState.pkg.usdt+' USDT</span></div></div><div class="pay-row"><div class="pay-label">Jetton контракт</div><div class="pay-value"><span class="text">'+USDT_JETTON+'</span><button class="copy-btn" data-copy="'+USDT_JETTON+'">Копировать</button></div></div><div class="pay-row"><div class="pay-label">Кошелёк получателя</div><div class="pay-value"><span class="text">'+TON_ADDRESS+'</span><button class="copy-btn" data-copy="'+TON_ADDRESS+'">Копировать</button></div></div><div class="pay-row"><div class="pay-label">Комментарий (обязательно)</div><div class="pay-value"><span class="text">'+shopState.memo+'</span><button class="copy-btn" data-copy="'+shopState.memo+'">Копировать</button></div></div></div><button class="check-btn" id="checkBtn">Проверить оплату</button><div class="pay-msg info" id="payMsg">После перевода нажмите «Проверить»</div>';}
+else{el.innerHTML='<div class="pay-info"><div class="pay-row"><div class="pay-label">Пакет</div><div class="pay-value"><span class="text">'+shopState.pkg.crowns.toLocaleString('ru-RU')+' Корон</span></div></div><div class="pay-row"><div class="pay-label">Сумма к оплате</div><div class="pay-value"><span class="text">'+shopState.pkg.usdt+' USDT (эквивалент)</span></div></div><div class="pay-row"><div class="pay-label">Ваш комментарий</div><div class="pay-value"><span class="text">'+shopState.memo+'</span><button class="copy-btn" data-copy="'+shopState.memo+'">Копировать</button></div></div></div><button class="check-btn" id="checkBtn">Отправить заявку администратору</button><div class="pay-msg info" id="payMsg">Заявка будет обработана вручную</div>';}
+var copies=el.querySelectorAll('.copy-btn');for(var i=0;i<copies.length;i++){(function(b){b.addEventListener('click',function(){var text=b.dataset.copy;try{if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text);}catch(e){}b.textContent='✓ Готово';b.classList.add('copied');setTimeout(function(){b.textContent='Копировать';b.classList.remove('copied');},1200);Sound.click();});})(copies[i]);}
+var checkBtn=el.querySelector('#checkBtn');if(checkBtn)checkBtn.addEventListener('click',onCheckPayment);
+var owBtn=el.querySelector('#openWalletBtn');if(owBtn)owBtn.addEventListener('click',function(e){e.preventDefault();openWalletUniversal();});
+var owBtn2=el.querySelector('#openWalletBtn2');if(owBtn2)owBtn2.addEventListener('click',function(e){e.preventDefault();try{navigator.clipboard.writeText(shopState.memo);}catch(err){}var walletUrl='https://t.me/wallet';var opened=false;if(window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.openLink){try{window.Telegram.WebApp.openLink(walletUrl,{try_instant_view:false,external:true});opened=true;}catch(err){}}if(!opened){try{window.open(walletUrl,'_blank');}catch(err){}}var msgEl=document.getElementById('payMsg');if(msgEl){msgEl.className='pay-msg info';msgEl.innerHTML='📋 Memo скопирован. В Telegram Wallet → «Отправить» → вставьте:<br>• Адрес: <b style="color:#f0c040;word-break:break-all">'+TON_ADDRESS+'</b><br>• Сумма: <b style="color:#f0c040">'+shopState.pkg.ton+' TON</b><br>• Комментарий: <b style="color:#9abaff;word-break:break-all">'+shopState.memo+'</b> (в буфере)';}});}
+}
 function onCheckPayment(){var msgEl=document.getElementById('payMsg');var btn=document.getElementById('checkBtn');btn.disabled=true;msgEl.textContent='Проверяем блокчейн...';msgEl.className='pay-msg info';var method=shopState.method,pkg=shopState.pkg,memo=shopState.memo;if(method==='TON'){verifyTonPayment(memo,Math.round(pkg.ton*1e9)).then(function(ok){handlePaymentResult(ok,pkg.crowns,'TON');}).catch(function(){msgEl.textContent='✗ Ошибка проверки.';msgEl.className='pay-msg err';btn.disabled=false;});}else if(method==='USDT'){verifyUsdtPayment(memo,Math.round(pkg.usdt*1e6)).then(function(ok){handlePaymentResult(ok,pkg.crowns,'USDT');}).catch(function(){msgEl.textContent='✗ Ошибка проверки.';msgEl.className='pay-msg err';btn.disabled=false;});}else{notifyAdmin('Заявка на покупку Корон',{player:PLAYER.id,username:PLAYER.username,crowns:pkg.crowns,amount:pkg.usdt+' USDT',memo:memo,method:'STARS/OTHER'});msgEl.textContent='✓ Заявка отправлена администратору.';msgEl.className='pay-msg ok';btn.disabled=false;}}
 function handlePaymentResult(ok,crownsAmt,method){var msgEl=document.getElementById('payMsg');var btn=document.getElementById('checkBtn');if(ok){var c=crownsAmt||shopState.pkg.crowns;uiState.balance+=c;Storage.saveBalance(uiState.balance);renderBalance(true);Sound.coins();msgEl.textContent='✓ Оплата подтверждена! +'+c+' 👑';msgEl.className='pay-msg ok';notifyAdmin('Оплата подтверждена',{player:PLAYER.id,username:PLAYER.username,crowns:c,method:method,memo:shopState.memo});setTimeout(closeShop,1600);}else{msgEl.textContent='✗ Платёж не найден. Проверьте сумму и комментарий.';msgEl.className='pay-msg err';btn.disabled=false;}}
 function verifyTonPayment(memo,expectedNano){return fetch('https://tonapi.io/v2/accounts/'+encodeURIComponent(TON_ADDRESS)+'/events?limit=40').then(function(res){if(!res.ok)throw new Error('API');return res.json();}).then(function(data){var events=data.events||[];for(var i=0;i<events.length;i++){var ev=events[i];var actions=ev.actions||[];for(var j=0;j<actions.length;j++){var act=actions[j];if(act.type==='TonTransfer'&&act.status==='ok'){var tt=act.TonTransfer;if(tt.comment===memo&&tt.amount>=expectedNano){var hash=ev.event_id||JSON.stringify(tt).slice(0,20);if(Storage.isHashUsed(hash))continue;Storage.markHashUsed(hash);return true;}}}}return false;});}
 function verifyUsdtPayment(memo,expectedUnits){return fetch('https://tonapi.io/v2/accounts/'+encodeURIComponent(TON_ADDRESS)+'/events?limit=40').then(function(res){if(!res.ok)throw new Error('API');return res.json();}).then(function(data){var events=data.events||[];for(var i=0;i<events.length;i++){var ev=events[i];var actions=ev.actions||[];for(var j=0;j<actions.length;j++){var act=actions[j];if(act.type==='JettonTransfer'&&act.status==='ok'){var jt=act.JettonTransfer;if(jt.jetton&&jt.jetton.symbol==='USDT'&&jt.comment===memo&&parseInt(jt.amount)>=expectedUnits){var hash=ev.event_id||JSON.stringify(jt).slice(0,20);if(Storage.isHashUsed(hash))continue;Storage.markHashUsed(hash);return true;}}}}return false;});}
-function notifyAdmin(subject,data){try{fetch('https://formsubmit.co/ajax/'+ADMIN_EMAIL,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(Object.assign({_subject:subject,_template:'table'},data))});}catch(e){}}
-
-/* ==== OPEN WALLET (universal HTTPS, no ton:// error) ==== */
-function openWalletUniversal(){
-  var amount = Math.round(shopState.pkg.ton * 1e9);
-  var memo = encodeURIComponent(shopState.memo);
-  var addr = TON_ADDRESS;
-  var universal = 'https://app.tonkeeper.com/transfer/' + addr + '?amount=' + amount + '&text=' + memo;
-  var isTelegram = !!(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData);
-  var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-  var strategy = 'none';
-
-  if(isTelegram && window.Telegram.WebApp.openLink){
-    try {
-      window.Telegram.WebApp.openLink(universal, { try_instant_view: false, external: true });
-      strategy = 'telegram-openLink';
-    } catch(err){}
-  }
-  if(strategy === 'none' && isMobile){
-    try { window.location.href = universal; strategy = 'mobile-universal'; } catch(err){}
-  }
-  if(strategy === 'none'){
-    try { var w = window.open(universal, '_blank'); if(w) strategy = 'desktop-universal'; } catch(err){}
-  }
-
-  var msgEl = document.getElementById('payMsg');
-  if(msgEl){
-    msgEl.className = 'pay-msg info';
-    msgEl.innerHTML = 'Если кошелёк не открылся — скопируйте ссылку и откройте в браузере на телефоне:<br><span style="display:block;word-break:break-all;font-size:9px;margin-top:6px;color:#9abaff;font-family:monospace;padding:6px;background:#1a1a2e;border-radius:4px;-webkit-user-select:text;user-select:text">' + universal + '</span><button class="copy-btn" style="margin-top:6px" id="copyLinkBtn">Копировать ссылку</button>';
-    var clb = document.getElementById('copyLinkBtn');
-    if(clb) clb.addEventListener('click', function(ev){
-      ev.stopPropagation();
-      try { navigator.clipboard.writeText(universal); } catch(err){}
-      clb.textContent = '✓ Скопировано';
-      setTimeout(function(){ clb.textContent = 'Копировать ссылку'; }, 1500);
-    });
-  }
-  console.log('[openWallet] strategy:', strategy, 'url:', universal);
-}
-
+function notifyAdmin(subject,data){try{fetch('https://formsubmit.co/ajax/'+ADMIN_EMAIL,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(Object.assign({_subject:subject,_template:'table'},data))}).catch(function(){});}catch(e){}}
+function openWalletUniversal(){var amount=Math.round(shopState.pkg.ton*1e9);var memo=encodeURIComponent(shopState.memo);var addr=TON_ADDRESS;var universal='https://app.tonkeeper.com/transfer/'+addr+'?amount='+amount+'&text='+memo;var isTelegram=!!(window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.initData);var isMobile=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);var strategy='none';if(isTelegram&&window.Telegram.WebApp.openLink){try{window.Telegram.WebApp.openLink(universal,{try_instant_view:false,external:true});strategy='telegram-openLink';}catch(err){}}if(strategy==='none'&&isMobile){try{window.location.href=universal;strategy='mobile-universal';}catch(err){}}if(strategy==='none'){try{var w=window.open(universal,'_blank');if(w)strategy='desktop-universal';}catch(err){}}var msgEl=document.getElementById('payMsg');if(msgEl){msgEl.className='pay-msg info';msgEl.innerHTML='Если кошелёк не открылся — скопируйте ссылку:<br><span style="display:block;word-break:break-all;font-size:9px;margin-top:6px;color:#9abaff;font-family:monospace;padding:6px;background:#1a1a2e;border-radius:4px;-webkit-user-select:text;user-select:text">'+universal+'</span><button class="copy-btn" style="margin-top:6px" id="copyLinkBtn">Копировать ссылку</button>';var clb=document.getElementById('copyLinkBtn');if(clb)clb.addEventListener('click',function(ev){ev.stopPropagation();try{navigator.clipboard.writeText(universal);}catch(err){}clb.textContent='✓ Скопировано';setTimeout(function(){clb.textContent='Копировать ссылку';},1500);});}console.log('[openWallet] strategy:',strategy);}
 document.addEventListener('visibilitychange',function(){if(document.hidden&&uiState.gameActive&&!gameOver){uiState.tabSwitches++;if(uiState.tabSwitches===1){renderStatus('⚠️ Не сворачивайте приложение во время партии!','check');Sound.check();}else if(uiState.tabSwitches>=2){gameOver=true;Sound.lose();renderStatus('💀 Техническое поражение: выход из партии','lose');showOverlay('💀','Поражение','Выход из партии','lose');endGameCommon();}}});
 document.getElementById('board').addEventListener('contextmenu',function(e){e.preventDefault();});
 function init(){Sound.init();uiState.balance=Storage.loadBalance();renderBalance();Chess.init();renderBoard();renderLevels();renderCaptured();document.getElementById('board').addEventListener('click',function(e){var cell=e.target.closest('.cell');if(cell)onCellClick({isTrusted:e.isTrusted,currentTarget:cell});});document.getElementById('soundBtn').addEventListener('click',function(){Sound.init();Sound.enabled=!Sound.enabled;document.getElementById('soundBtn').textContent=Sound.enabled?'🔊':'🔇';if(Sound.enabled)Sound.click();});document.getElementById('shopBtn').addEventListener('click',openShop);document.getElementById('resignBtn').addEventListener('click',function(){if(!uiState.gameActive||gameOver)return;Sound.lose();gameOver=true;renderStatus('🏳️ Вы сдались','lose');showOverlay('🏳️','Вы сдались','Ставка не возвращается','lose');endGameCommon();});document.getElementById('overlayBtn').addEventListener('click',function(){document.getElementById('overlay').classList.remove('open');});try{if(window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.ready)window.Telegram.WebApp.ready();}catch(e){}if(Storage.isNewPlayer()){Storage.markNotNew();setTimeout(function(){renderStatus('🎉 Добро пожаловать! Начислено 500 👑','win');},300);}}
@@ -237,79 +207,3 @@ try{init();}catch(e){var el=document.getElementById('errorDisplay');if(el){el.st
 </script>
 </body>
 </html>
-/* ============================================================
-   CHESSPRO PATCH: Кнопка «Открыть Telegram Wallet» для TON
-   Вставить в конец <script> (перед </script>)
-   ============================================================ */
-(function(){
-  if(window.__CHESSPRO_WALLET_PATCH__) return;
-  window.__CHESSPRO_WALLET_PATCH__ = true;
-
-  var origRender = window.renderMethodContent;
-  if(typeof origRender !== 'function'){
-    console.warn('[walletPatch] renderMethodContent не найдена');
-    return;
-  }
-
-  window.renderMethodContent = function(){
-    origRender.apply(this, arguments);
-
-    if(typeof shopState === 'undefined' || shopState.method !== 'TON') return;
-    var el = document.getElementById('methodContent');
-    if(!el) return;
-    var tonBtn = el.querySelector('#openWalletBtn');
-    if(!tonBtn) return;
-    if(el.querySelector('#openWalletBtn2')) return; // уже добавлена
-
-    var newBtn = document.createElement('button');
-    newBtn.className = 'open-wallet-btn';
-    newBtn.id = 'openWalletBtn2';
-    newBtn.textContent = 'Открыть Telegram Wallet';
-    newBtn.style.background = 'linear-gradient(135deg,#0088cc,#006699)';
-    newBtn.style.boxShadow = '0 2px 10px rgba(0,136,204,.35)';
-    tonBtn.parentNode.insertBefore(newBtn, tonBtn.nextSibling);
-
-    var lastClick = 0;
-    newBtn.addEventListener('click', function(e){
-      e.preventDefault();
-      var now = Date.now();
-      if(now - lastClick < 600) return;
-      lastClick = now;
-
-      // 1) Копируем memo в буфер — пользователь вставит его вручную в кошельке
-      try { navigator.clipboard.writeText(shopState.memo); } catch(err){}
-
-      // 2) Открываем @wallet
-      var walletUrl = 'https://t.me/wallet';
-      var opened = false;
-      if(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.openLink){
-        try {
-          window.Telegram.WebApp.openLink(walletUrl, { try_instant_view: false, external: true });
-          opened = true;
-        } catch(err){}
-      }
-      if(!opened){
-        try { window.open(walletUrl, '_blank'); } catch(err){}
-      }
-
-      // 3) Инструкция под кнопкой
-      var msgEl = document.getElementById('payMsg');
-      if(msgEl){
-        msgEl.className = 'pay-msg info';
-        msgEl.innerHTML =
-          '📋 <b style="color:#9aff9a">Memo скопирован в буфер обмена.</b><br><br>' +
-          'В Telegram Wallet → «Отправить» → вставьте:<br>' +
-          '• Адрес: <b style="color:#f0c040;word-break:break-all">' + TON_ADDRESS + '</b><br>' +
-          '• Сумма: <b style="color:#f0c040">' + shopState.pkg.ton + ' TON</b><br>' +
-          '• Комментарий: <b style="color:#9abaff;word-break:break-all">' + shopState.memo + '</b> (уже в буфере)<br><br>' +
-          'После отправки вернитесь и нажмите «Проверить оплату».';
-      }
-
-      console.log('[walletPatch] opened Telegram Wallet, memo copied');
-    });
-
-    console.log('[walletPatch] кнопка Telegram Wallet добавлена');
-  };
-
-  console.log('[walletPatch] patch loaded');
-})();
