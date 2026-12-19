@@ -974,3 +974,88 @@ try{init();}catch(e){
 
   console.log('[openWallet] patch loaded');
 })();
+/* ============================================================
+   CHESSPRO PATCH v2: openWallet через universal HTTPS-ссылку
+   Перехват на window-level, чтобы старый патч не мешал.
+   ============================================================ */
+(function(){
+  if(window.__CHESSPRO_OPENWALLET_V2__) return;
+  window.__CHESSPRO_OPENWALLET_V2__ = true;
+
+  var lastClick = 0;
+
+  window.addEventListener('click', function(e){
+    var target = e.target;
+    if(!target || !target.closest) return;
+    var btn = target.closest('.open-wallet-btn');
+    if(!btn) return;
+
+    // Блокируем старый патч и стандартное поведение
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+
+    var now = Date.now();
+    if(now - lastClick < 500) return;
+    lastClick = now;
+
+    if(typeof shopState === 'undefined' || !shopState.pkg || !shopState.memo) return;
+    if(typeof TON_ADDRESS === 'undefined') return;
+
+    var amount = Math.round(shopState.pkg.ton * 1e9);
+    var memo = encodeURIComponent(shopState.memo);
+    var addr = TON_ADDRESS;
+    var universal = 'https://app.tonkeeper.com/transfer/' + addr + '?amount=' + amount + '&text=' + memo;
+
+    var isTelegram = !!(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData);
+    var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    var strategy = 'none';
+
+    // A: Telegram Mini App → openLink с external:true (откроет системный браузер/кошелёк)
+    if(isTelegram && window.Telegram.WebApp.openLink){
+      try {
+        window.Telegram.WebApp.openLink(universal, { try_instant_view: false, external: true });
+        strategy = 'telegram-openLink';
+      } catch(err){}
+    }
+
+    // B: Мобильный браузер → universal link в текущее окно
+    if(strategy === 'none' && isMobile){
+      try {
+        window.location.href = universal;
+        strategy = 'mobile-universal';
+      } catch(err){}
+    }
+
+    // C: Десктоп → новая вкладка (страница Tonkeeper с QR)
+    if(strategy === 'none'){
+      try {
+        var w = window.open(universal, '_blank');
+        if(w) strategy = 'desktop-universal';
+      } catch(err){}
+    }
+
+    // Fallback: всегда показываем ссылку для ручного копирования
+    var msgEl = document.getElementById('payMsg');
+    if(msgEl){
+      msgEl.className = 'pay-msg info';
+      msgEl.innerHTML =
+        'Если кошелёк не открылся — скопируйте ссылку и откройте в браузере на телефоне:<br>' +
+        '<span style="display:block;word-break:break-all;font-size:9px;margin-top:6px;color:#9abaff;font-family:monospace;padding:6px;background:#1a1a2e;border-radius:4px;-webkit-user-select:text;user-select:text">' +
+        universal + '</span>' +
+        '<button class="copy-btn" style="margin-top:6px" id="copyLinkBtn">Копировать ссылку</button>';
+      var clb = document.getElementById('copyLinkBtn');
+      if(clb) clb.addEventListener('click', function(ev){
+        ev.stopPropagation();
+        try { navigator.clipboard.writeText(universal); } catch(err){}
+        clb.textContent = '✓ Скопировано';
+        setTimeout(function(){ clb.textContent = 'Копировать ссылку'; }, 1500);
+      });
+    }
+
+    console.log('[openWalletV2] strategy:', strategy);
+    console.log('[openWalletV2] url:', universal);
+  }, true);
+
+  console.log('[openWalletV2] patch loaded');
+})();
