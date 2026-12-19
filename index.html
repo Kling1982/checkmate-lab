@@ -835,3 +835,344 @@ reset();
   });
 })();
 </script>
+<!-- МОДУЛЬ 6: Автономное ядро ФИДЕ + Гроссмейстерский движок + Рокировка и Подсказки -->
+<style>
+  .sq { position: relative !important; }
+  .hint-dot::after {
+    content: ""; position: absolute; width: 14px; height: 14px;
+    background: #10b981; border-radius: 50%; box-shadow: 0 0 6px #10b981; pointer-events: none;
+  }
+  .hint-cap { box-shadow: inset 0 0 0 3px #ef4444 !important; background: rgba(239, 68, 68, 0.25) !important; }
+  .king-check { background: #dc2626 !important; }
+</style>
+<script>
+(function() {
+  const M_NAMES = ["Бобби Фишер", "Михаил Таль", "Анатолий Карпов", "Гарри Каспаров"];
+  const M_PRIZES =;
+  let gmMaster = 0, gmPrize = 100, gmPaid = false, gmSel = -1, gmLegal = [];
+
+  // Состояние партии по правилам ФИДЕ
+  let st = {
+    b: [], turn: "w",
+    cr: { K: true, Q: true, k: true, q: true },
+    ep: -1, hist: []
+  };
+
+  function initFideState() {
+    st = {
+      b: "rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNR".split(""),
+      turn: "w",
+      cr: { K: true, Q: true, k: true, q: true },
+      ep: -1, hist: []
+    };
+  }
+
+  function cloneState(s) {
+    return {
+      b: s.b.slice(),
+      turn: s.turn,
+      cr: { K: s.cr.K, Q: s.cr.Q, k: s.cr.k, q: s.cr.q },
+      ep: s.ep,
+      hist: s.hist.slice()
+    };
+  }
+
+  function isWhiteP(p) { return p !== "." && p === p.toUpperCase(); }
+  function isBlackP(p) { return p !== "." && p === p.toLowerCase(); }
+
+  // Проверка атаки клетки (sq) стороной (byWhite)
+  function isSquareAttacked(s, sq, byWhite) {
+    const r = Math.floor(sq / 8), c = sq % 8;
+    // Атака пешками
+    const pDir = byWhite ? 1 : -1;
+    const pr = r + pDir;
+    if (pr >= 0 && pr < 8) {
+      if (c > 0 && s.b[pr * 8 + c - 1] === (byWhite ? "P" : "p")) return true;
+      if (c < 7 && s.b[pr * 8 + c + 1] === (byWhite ? "P" : "p")) return true;
+    }
+    // Атака конями
+    const kJumps = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+    for (let i = 0; i < 8; i++) {
+      const nr = r + kJumps[i][0], nc = c + kJumps[i][1];
+      if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && s.b[nr * 8 + nc] === (byWhite ? "N" : "n")) return true;
+    }
+    // Атака королём
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        const nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && s.b[nr * 8 + nc] === (byWhite ? "K" : "k")) return true;
+      }
+    }
+    // Атака по линиям (ладья/ферзь) и диагоналям (слон/ферзь)
+    const dirs = [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[-1,1],[1,-1],[1,1]];
+    for (let d = 0; d < 8; d++) {
+      let nr = r + dirs[d][0], nc = c + dirs[d][1];
+      while (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+        const p = s.b[nr * 8 + nc];
+        if (p !== ".") {
+          const same = byWhite ? isWhiteP(p) : isBlackP(p);
+          if (same) {
+            const low = p.toLowerCase();
+            if (d < 4 && (low === "r" || low === "q")) return true;
+            if (d >= 4 && (low === "b" || low === "q")) return true;
+          }
+          break;
+        }
+        nr += dirs[d][0]; nc += dirs[d][1];
+      }
+    }
+    return false;
+  }
+
+  function inCheck(s, whiteKing) {
+    const kChar = whiteKing ? "K" : "k";
+    const kIdx = s.b.indexOf(kChar);
+    if (kIdx === -1) return true;
+    return isSquareAttacked(s, kIdx, !whiteKing);
+  }
+  // Генерация псевдо-ходов (включая рокировку и взятие на проходе)
+  function genPseudo(s) {
+    const moves = [], wTurn = s.turn === "w";
+    for (let f = 0; f < 64; f++) {
+      const p = s.b[f];
+      if (p === "." || (wTurn ? !isWhiteP(p) : !isBlackP(p))) continue;
+      const r = Math.floor(f / 8), c = f % 8, low = p.toLowerCase();
+
+      if (low === "p") {
+        const dir = wTurn ? -1 : 1, startR = wTurn ? 6 : 1, promR = wTurn ? 0 : 7;
+        const t1 = (r + dir) * 8 + c;
+        if (r + dir >= 0 && r + dir < 8 && s.b[t1] === ".") {
+          moves.push({ f: f, t: t1, prom: (r + dir === promR) });
+          const t2 = (r + 2 * dir) * 8 + c;
+          if (r === startR && s.b[t2] === ".") moves.push({ f: f, t: t2, epSet: t1 });
+        }
+        for (let dc = -1; dc <= 1; dc += 2) {
+          const nc = c + dc, nr = r + dir;
+          if (nc >= 0 && nc < 8 && nr >= 0 && nr < 8) {
+            const tCap = nr * 8 + nc;
+            const targ = s.b[tCap];
+            if (targ !== "." && (wTurn ? isBlackP(targ) : isWhiteP(targ))) {
+              moves.push({ f: f, t: tCap, cap: true, prom: (nr === promR) });
+            } else if (tCap === s.ep) {
+              moves.push({ f: f, t: tCap, cap: true, isEp: true });
+            }
+          }
+        }
+      } else if (low === "n") {
+        const jumps = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+        for (let i = 0; i < 8; i++) {
+          const nr = r + jumps[i][0], nc = c + jumps[i][1];
+          if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+            const targ = s.b[nr * 8 + nc];
+            if (targ === "." || (wTurn ? isBlackP(targ) : isWhiteP(targ))) {
+              moves.push({ f: f, t: nr * 8 + nc, cap: targ !== "." });
+            }
+          }
+        }
+      } else if (low === "k") {
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (!dr && !dc) continue;
+            const nr = r + dr, nc = c + dc;
+            if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+              const targ = s.b[nr * 8 + nc];
+              if (targ === "." || (wTurn ? isBlackP(targ) : isWhiteP(targ))) {
+                moves.push({ f: f, t: nr * 8 + nc, cap: targ !== "." });
+              }
+            }
+          }
+        }
+        // Рокировка по всем правилам ФИДЕ
+        if (wTurn && f === 60 && !inCheck(s, true)) {
+          if (s.cr.K && s.b[61] === "." && s.b[62] === "." && s.b[63] === "R" &&
+              !isSquareAttacked(s, 61, false) && !isSquareAttacked(s, 62, false)) {
+            moves.push({ f: 60, t: 62, castle: "K" });
+          }
+          if (s.cr.Q && s.b[59] === "." && s.b[58] === "." && s.b[57] === "." && s.b[56] === "R" &&
+              !isSquareAttacked(s, 59, false) && !isSquareAttacked(s, 58, false)) {
+            moves.push({ f: 60, t: 58, castle: "Q" });
+          }
+        }
+        if (!wTurn && f === 4 && !inCheck(s, false)) {
+          if (s.cr.k && s.b[5] === "." && s.b[6] === "." && s.b[7] === "r" &&
+              !isSquareAttacked(s, 5, true) && !isSquareAttacked(s, 6, true)) {
+            moves.push({ f: 4, t: 6, castle: "k" });
+          }
+          if (s.cr.q && s.b[3] === "." && s.b[2] === "." && s.b[1] === "." && s.b[0] === "r" &&
+              !isSquareAttacked(s, 3, true) && !isSquareAttacked(s, 2, true)) {
+            moves.push({ f: 4, t: 2, castle: "q" });
+          }
+        }
+      } else {
+        const dirs = low === "r" ? [[-1,0],[1,0],[0,-1],[0,1]] :
+                     low === "b" ? [[-1,-1],[-1,1],[1,-1],[1,1]] :
+                     [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[-1,1],[1,-1],[1,1]];
+        for (let d = 0; d < dirs.length; d++) {
+          let nr = r + dirs[d][0], nc = c + dirs[d][1];
+          while (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+            const tIdx = nr * 8 + nc, targ = s.b[tIdx];
+            if (targ === ".") {
+              moves.push({ f: f, t: tIdx });
+            } else {
+              if (wTurn ? isBlackP(targ) : isWhiteP(targ)) moves.push({ f: f, t: tIdx, cap: true });
+              break;
+            }
+            nr += dirs[d][0]; nc += dirs[d][1];
+          }
+        }
+      }
+    }
+    return moves;
+  }
+
+  function applyMove(s, m) {
+    const ns = cloneState(s);
+    const p = ns.b[m.f];
+    ns.b[m.t] = m.prom ? (ns.turn === "w" ? "Q" : "q") : p;
+    ns.b[m.f] = ".";
+    if (m.isEp) ns.b[m.t + (ns.turn === "w" ? 8 : -8)] = ".";
+    if (m.castle === "K") { ns.b[61] = "R"; ns.b[63] = "."; }
+    if (m.castle === "Q") { ns.b[59] = "R"; ns.b[56] = "."; }
+    if (m.castle === "k") { ns.b[5] = "r"; ns.b[7] = "."; }
+    if (m.castle === "q") { ns.b[3] = "r"; ns.b[0] = "."; }
+
+    if (p === "K") { ns.cr.K = false; ns.cr.Q = false; }
+    if (p === "k") { ns.cr.k = false; ns.cr.q = false; }
+    if (m.f === 63 || m.t === 63) ns.cr.K = false;
+    if (m.f === 56 || m.t === 56) ns.cr.Q = false;
+    if (m.f === 7 || m.t === 7) ns.cr.k = false;
+    if (m.f === 0 || m.t === 0) ns.cr.q = false;
+
+    ns.ep = m.epSet !== undefined ? m.epSet : -1;
+    ns.hist.push(m.f + "-" + m.t);
+    ns.turn = ns.turn === "w" ? "b" : "w";
+    return ns;
+  }
+
+  // Только 100% легальные ходы по правилам ФИДЕ (король никогда не остаётся под шахом)
+  function getLegalMoves(s) {
+    const pseudo = genPseudo(s);
+    const legal = [];
+    const wTurn = s.turn === "w";
+    for (let i = 0; i < pseudo.length; i++) {
+      const ns = applyMove(s, pseudo[i]);
+      if (!inCheck(ns, wTurn)) legal.push(pseudo[i]);
+    }
+    return legal;
+  }
+
+  // Дебютные книги чемпионов (индексы клеток: e2=52, e4=36, c7=10, c5=26, d2=51, d4=35, g8=6, f6=21, b8=1, c6=18, e7=12, e5=28)
+  const OPENINGS = {
+    0: { "":, "52-36":, "52-36,12-28,62-45": [1, 18] }, // Бобби Фишер (Испанская)
+    1: { "52-36":, "52-36,10-26,62-45":, "51-35": [6, 21] }, // Михаил Таль (Сицилианская)
+    2: { "52-36":, "52-36,10-18,51-35": [11, 27] }, // Анатолий Карпов (Каро-Канн)
+    3: { "51-35":, "51-35,6-21,50-34":, "52-36": [10, 26] } // Гарри Каспаров (Староиндийская / Найдорф)
+  };
+
+  // Оценка позиции по гроссмейстерским критериям
+  const VALS = { p: 100, n: 320, b: 335, r: 500, q: 920, k: 20000 };
+  function evaluate(s) {
+    let score = 0;
+    for (let i = 0; i < 64; i++) {
+      const p = s.b[i];
+      if (p === ".") continue;
+      const w = isWhiteP(p), low = p.toLowerCase();
+      let v = VALS[low] || 0;
+      const r = Math.floor(i / 8), c = i % 8;
+      // Контроль центра (e4, d4, e5, d5 и расширенный центр)
+      if (r >= 2 && r <= 5 && c >= 2 && c <= 5) v += (low === "p" || low === "n") ? 28 : 16;
+      // Продвижение пешек и развитие лёгких фигур с начальной линии
+      if (low === "p") v += (w ? (6 - r) : (r - 1)) * 12;
+      if ((low === "n" || low === "b") && (w ? r < 7 : r > 0)) v += 24;
+      // Бонус за рокировку короля в угол
+      if (low === "k" && (w ? (i === 62 || i === 58) : (i === 6 || i === 2))) v += 45;
+      score += w ? -v : v;
+    }
+    return score;
+  }
+
+  function searchGM(s, depth, alpha, beta, isMax) {
+    const moves = getLegalMoves(s);
+    if (!moves.length) {
+      if (inCheck(s, s.turn === "w")) return isMax ? (-90000 - depth * 100) : (90000 + depth * 100);
+      return 0; // Пат
+    }
+    if (depth === 0) return evaluate(s);
+
+    // Сортируем взятия первыми для максимальной скорости и точности отсечения
+    moves.sort(function(a, b) { return (b.cap ? 1 : 0) - (a.cap ? 1 : 0); });
+
+    if (isMax) {
+      let best = -999999;
+      for (let i = 0; i < moves.length; i++) {
+        const val = searchGM(applyMove(s, moves[i]), depth - 1, alpha, beta, false);
+        if (val > best) best = val;
+        if (best > alpha) alpha = best;
+        if (beta <= alpha) break;
+      }
+      return best;
+    } else {
+      let best = 999999;
+      for (let i = 0; i < moves.length; i++) {
+        const val = searchGM(applyMove(s, moves[i]), depth - 1, alpha, beta, true);
+        if (val < best) best = val;
+        if (best < beta) beta = best;
+        if (beta <= alpha) break;
+      }
+      return best;
+    }
+  }
+
+  function renderFide() {
+    b = st.b.slice();
+    sel = gmSel;
+    draw();
+    const sqs = document.getElementById("board").children;
+    for (let i = 0; i < gmLegal.length; i++) {
+      const m = gmLegal[i];
+      if (sqs[m.t]) sqs[m.t].classList.add(m.cap ? "hint-cap" : "hint-dot");
+    }
+    if (inCheck(st, st.turn === "w")) {
+      const kIdx = st.b.indexOf(st.turn === "w" ? "K" : "k");
+      if (kIdx !== -1 && sqs[kIdx]) sqs[kIdx].classList.add("king-check");
+    }
+  }
+
+  function checkEndOrCheck() {
+    const el = document.getElementById("st");
+    const moves = getLegalMoves(st);
+    const chk = inCheck(st, st.turn === "w");
+    if (!moves.length) {
+      gmPaid = false; over = true;
+      if (chk) {
+        if (st.turn === "b") {
+          setB(cr + gmPrize); sfx("win");
+          el.innerHTML = "<span style='color:#f59e0b;font-weight:bold'>ШАХ И МАТ! Победа над " + M_NAMES[gmMaster] + "! +" + gmPrize + " 👑</span>";
+        } else {
+          sfx("lose");
+          el.innerHTML = "<span style='color:#f87171;font-weight:bold'>ШАХ И МАТ! " + M_NAMES[gmMaster] + " победил.</span>";
+        }
+      } else {
+        const ref = Math.floor(gmPrize / 2.2);
+        setB(cr + ref);
+        el.innerHTML = "<span style='color:#38bdf8'>ПАТ (Ничья)! Возврат " + ref + " 👑</span>";
+      }
+      return true;
+    }
+    if (chk) {
+      sfx("capture");
+      el.innerHTML = "<span style='color:#ef4444;font-weight:bold'>⚠️ ШАХ! Защитите короля!</span>";
+      return false;
+    }
+    el.innerText = st.turn === "w" ? "Ваш ход (Белые)" : ("Думает " + M_NAMES[gmMaster] + "...");
+    return false;
+  }
+
+  function gmBotMove() {
+    if (!gmPaid || over) return;
+    const legal = getLegalMoves(st);
+    if (!legal.length) { checkEndOrCheck(); return; }
+
+    let chosen = null;
+    const key = st.hist.join(",");
