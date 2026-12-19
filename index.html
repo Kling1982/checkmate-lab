@@ -1826,3 +1826,132 @@ reset();
         if (st.turn === "b") { setB(cr + gmPrize); sfx("win"); el.innerHTML = "<span style='color:#f59e0b;font-weight:bold'>ШАХ И МАТ! Победа! +" + gmPrize + " 👑</span>"; }
         else { sfx("lose"); el.innerHTML = "<span style='color:#f87171;font-weight:bold'>ШАХ И МАТ! " + M_NAMES.at(gmMaster) + " победил.</span>"; }
       } else {
+</script>
+<script src="https://cloudflare.com"></script>
+<script>
+(function(){
+  const s=document.createElement("style");
+  s.textContent=".sq{position:relative!important}.hd::after{content:'';position:absolute;width:13px;height:13px;background:#10b981;border-radius:50%;pointer-events:none}.hc{box-shadow:inset 0 0 0 3px #ef4444!important}.kc{background:#dc2626!important}";
+  document.head.appendChild(s);
+
+  const NAMES=["Бобби Фишер","Михаил Таль","Анатолий Карпов","Гарри Каспаров"];
+  const PRIZES=[100,220,450,800];
+  const BOOK={
+    0:{"":"e4","e4":"e5","e4,e5,Nf3":"Nc6","e4,e5,Nf3,Nc6,Bb5":"a6"},
+    1:{"":"e4","e4":"c5","e4,c5,Nf3":"d6","e4,c5,Nf3,d6,d4":"cxd4"},
+    2:{"":"e4","e4":"c6","e4,c6,d4":"d5","e4,c6,d4,d5,Nc3":"dxe4"},
+    3:{"":"d4","d4":"Nf6","d4,Nf6,c4":"g6","d4,Nf6,c4,g6,Nc3":"Bg7","e4":"c5"}
+  };
+
+  let g=null,ms=0,pr=100,paid=false,fromSq="",hints=[];
+  const toSq=i=>"abcdefgh"[i%8]+(8-Math.floor(i/8));
+  const toIdx=n=>(8-Number(n[1]))*8+"abcdefgh".indexOf(n[0]);
+
+  function sync(){
+    if(!g)return;
+    const bd=g.board();
+    for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+      const p=bd[r][c];
+      b[r*8+c]=p?(p.color==="w"?p.type.toUpperCase():p.type):".";
+    }
+    draw();
+    const sqs=document.getElementById("board").children;
+    hints.forEach(m=>{if(sqs[toIdx(m.to)])sqs[toIdx(m.to)].classList.add(m.captured?"hc":"hd");});
+    if(g.in_check()){
+      const k=g.turn()==="w"?"K":"k";
+      for(let i=0;i<64;i++)if(b[i]===k&&sqs[i])sqs[i].classList.add("kc");
+    }
+  }
+
+  const VAL={p:100,n:320,b:330,r:500,q:900,k:20000};
+  function ev(gm){
+    if(gm.in_checkmate())return gm.turn()==="w"?99999:-99999;
+    if(gm.in_draw())return 0;
+    let sc=0,bd=gm.board();
+    for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+      const p=bd[r][c];if(!p)continue;
+      let v=VAL[p.type]+((r>=2&&r<=5&&c>=2&&c<=5)?22:0);
+      if(p.type==="p")v+=(p.color==="b"?r:7-r)*12;
+      sc+=p.color==="b"?v:-v;
+    }
+    return sc;
+  }
+
+  function ab(gm,d,a,bt,mx){
+    if(d===0||gm.game_over())return ev(gm);
+    const mvs=gm.moves();
+    if(mx){
+      let best=-999999;
+      for(let m of mvs){gm.move(m);best=Math.max(best,ab(gm,d-1,a,bt,false));gm.undo();a=Math.max(a,best);if(bt<=a)break;}
+      return best;
+    }else{
+      let best=999999;
+      for(let m of mvs){gm.move(m);best=Math.min(best,ab(gm,d-1,a,bt,true));gm.undo();bt=Math.min(bt,best);if(bt<=a)break;}
+      return best;
+    }
+  }
+
+  function status(){
+    const el=document.getElementById("st");
+    if(g.in_checkmate()){
+      paid=false;over=true;
+      if(g.turn()==="b"){setB(cr+pr);sfx("win");el.innerHTML="<b style='color:#f59e0b'>ШАХ И МАТ! Победа +"+pr+" 👑</b>";}
+      else{sfx("lose");el.innerHTML="<b style='color:#f87171'>ШАХ И МАТ! "+NAMES[ms]+" победил.</b>";}
+      return true;
+    }
+    if(g.in_draw()){paid=false;over=true;const rf=Math.floor(pr/2.2);setB(cr+rf);el.innerText="НИЧЬЯ! Возврат "+rf+" 👑";return true;}
+    if(g.in_check()){sfx("capture");el.innerHTML="<b style='color:#ef4444'>⚠️ ШАХ! Защитите короля!</b>";return false;}
+    el.innerText=g.turn()==="w"?"Ваш ход (Белые)":"Думает "+NAMES[ms]+"...";
+    return false;
+  }
+
+  function gmMove(){
+    if(!paid||over)return;
+    const h=g.history().join(",");
+    let mv=BOOK[ms]&&BOOK[ms][h];
+    if(!mv||!g.moves().includes(mv)){
+      let best=-999999;
+      for(let m of g.moves()){
+        g.move(m);
+        const v=ab(g,2,-999999,999999,false)+Math.random()*3;
+        g.undo();
+        if(v>best){best=v;mv=m;}
+      }
+    }
+    const r=g.move(mv);fromSq="";hints=[];
+    if(r)sfx(r.captured?"capture":"move");
+    sync();status();
+  }
+
+  const oldSel=window.selectMaster;
+  window.selectMaster=function(i){
+    ms=i;pr=PRIZES[i]||100;
+    if(typeof oldSel==="function")oldSel(i);
+    const m0=document.getElementById("m_0");
+    if(m0)m0.innerHTML="<span class='m-name'>⚡ Бобби Фишер</span><span class='m-tech'>Классика и точность</span><span class='m-cost'>Вход: 50 👑 | Приз: 100 👑</span>";
+  };
+  window.selectMaster(0);
+
+  window.bet=function(cost){
+    if(typeof Chess!=="function"){alert("Обновите страницу ещё раз (загружается движок)");return;}
+    const bal=Number(document.getElementById("bal").innerText||0);
+    if(bal<cost){sfx("click");document.getElementById("st").innerText="Недостаточно Корон!";return;}
+    setB(bal-cost);g=new Chess();paid=true;over=false;fromSq="";hints=[];sync();
+    document.getElementById("st").innerText="Ставка "+cost+" 👑! Ваш ход";
+  };
+
+  window.clickSq=function(i){
+    if(!paid||!g||g.game_over()){sfx("click");document.getElementById("st").innerText="Нажмите кнопку Ставки!";return;}
+    if(g.turn()!=="w")return;
+    const sq=toSq(i);
+    if(fromSq){
+      const m=g.move({from:fromSq,to:sq,promotion:"q"});
+      if(m){sfx(m.captured?"capture":"move");fromSq="";hints=[];sync();if(!status())setTimeout(gmMove,250);return;}
+    }
+    const p=g.get(sq);
+    if(p&&p.color==="w"){fromSq=sq;sel=i;hints=g.moves({square:sq,verbose:true});sfx("click");sync();}
+    else{fromSq="";sel=-1;hints=[];sync();}
+  };
+})();
+</script>
+<script src="https://cloudflare.com"></script>
