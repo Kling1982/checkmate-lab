@@ -1176,3 +1176,427 @@ reset();
 
     let chosen = null;
     const key = st.hist.join(",");
+<!-- МОДУЛЬ 6 ФИНАЛ: Протокол ФИДЕ + Гроссмейстеры + Рокировка + Подсказки -->
+<style>
+  .sq { position: relative !important; }
+  .hint-dot::after {
+    content: ""; position: absolute; width: 14px; height: 14px;
+    background: #10b981; border-radius: 50%; box-shadow: 0 0 6px #10b981; pointer-events: none;
+  }
+  .hint-cap { box-shadow: inset 0 0 0 3px #ef4444 !important; background: rgba(239, 68, 68, 0.25) !important; }
+  .king-check { background: #dc2626 !important; }
+</style>
+<script>
+(function() {
+  const M_NAMES = new Array("Бобби Фишер", "Михаил Таль", "Анатолий Карпов", "Гарри Каспаров");
+  const M_PRIZES = new Array(100, 220, 450, 800);
+  let gmMaster = 0, gmPrize = 100, gmPaid = false, gmSel = -1, gmLegal = new Array();
+
+  let st = {
+    b: new Array(), turn: "w",
+    cr: { K: true, Q: true, k: true, q: true },
+    ep: -1, hist: new Array()
+  };
+
+  function initFideState() {
+    st = {
+      b: "rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNR".split(""),
+      turn: "w",
+      cr: { K: true, Q: true, k: true, q: true },
+      ep: -1, hist: new Array()
+    };
+  }
+
+  function cloneState(s) {
+    return {
+      b: s.b.slice(),
+      turn: s.turn,
+      cr: { K: s.cr.K, Q: s.cr.Q, k: s.cr.k, q: s.cr.q },
+      ep: s.ep,
+      hist: s.hist.slice()
+    };
+  }
+
+  function isWhiteP(p) { return p !== "." && p === p.toUpperCase(); }
+  function isBlackP(p) { return p !== "." && p === p.toLowerCase(); }
+
+  function isSquareAttacked(s, sq, byWhite) {
+    const r = Math.floor(sq / 8), c = sq % 8;
+    const pDir = byWhite ? 1 : -1;
+    const pr = r + pDir;
+    if (pr >= 0 && pr < 8) {
+      if (c > 0 && s.b.at(pr * 8 + c - 1) === (byWhite ? "P" : "p")) return true;
+      if (c < 7 && s.b.at(pr * 8 + c + 1) === (byWhite ? "P" : "p")) return true;
+    }
+    const kR = new Array(-2, -2, -1, -1, 1, 1, 2, 2);
+    const kC = new Array(-1, 1, -2, 2, -2, 2, -1, 1);
+    for (let i = 0; i < 8; i++) {
+      const nr = r + kR.at(i), nc = c + kC.at(i);
+      if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && s.b.at(nr * 8 + nc) === (byWhite ? "N" : "n")) return true;
+    }
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        const nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && s.b.at(nr * 8 + nc) === (byWhite ? "K" : "k")) return true;
+      }
+    }
+    const dR = new Array(-1, 1, 0, 0, -1, -1, 1, 1);
+    const dC = new Array(0, 0, -1, 1, -1, 1, -1, 1);
+    for (let d = 0; d < 8; d++) {
+      let nr = r + dR.at(d), nc = c + dC.at(d);
+      while (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+        const p = s.b.at(nr * 8 + nc);
+        if (p !== ".") {
+          const same = byWhite ? isWhiteP(p) : isBlackP(p);
+          if (same) {
+            const low = p.toLowerCase();
+            if (d < 4 && (low === "r" || low === "q")) return true;
+            if (d >= 4 && (low === "b" || low === "q")) return true;
+          }
+          break;
+        }
+        nr += dR.at(d); nc += dC.at(d);
+      }
+    }
+    return false;
+  }
+
+  function inCheck(s, whiteKing) {
+    const kChar = whiteKing ? "K" : "k";
+    const kIdx = s.b.indexOf(kChar);
+    if (kIdx === -1) return true;
+    return isSquareAttacked(s, kIdx, !whiteKing);
+  }
+
+  function genPseudo(s) {
+    const moves = new Array(), wTurn = s.turn === "w";
+    const kR = new Array(-2, -2, -1, -1, 1, 1, 2, 2);
+    const kC = new Array(-1, 1, -2, 2, -2, 2, -1, 1);
+    const dR = new Array(-1, 1, 0, 0, -1, -1, 1, 1);
+    const dC = new Array(0, 0, -1, 1, -1, 1, -1, 1);
+
+    for (let f = 0; f < 64; f++) {
+      const p = s.b.at(f);
+      if (p === "." || (wTurn ? !isWhiteP(p) : !isBlackP(p))) continue;
+      const r = Math.floor(f / 8), c = f % 8, low = p.toLowerCase();
+
+      if (low === "p") {
+        const dir = wTurn ? -1 : 1, startR = wTurn ? 6 : 1, promR = wTurn ? 0 : 7;
+        const t1 = (r + dir) * 8 + c;
+        if (r + dir >= 0 && r + dir < 8 && s.b.at(t1) === ".") {
+          moves.push({ f: f, t: t1, prom: (r + dir === promR) });
+          const t2 = (r + 2 * dir) * 8 + c;
+          if (r === startR && s.b.at(t2) === ".") moves.push({ f: f, t: t2, epSet: t1 });
+        }
+        for (let dc = -1; dc <= 1; dc += 2) {
+          const nc = c + dc, nr = r + dir;
+          if (nc >= 0 && nc < 8 && nr >= 0 && nr < 8) {
+            const tCap = nr * 8 + nc;
+            const targ = s.b.at(tCap);
+            if (targ !== "." && (wTurn ? isBlackP(targ) : isWhiteP(targ))) {
+              moves.push({ f: f, t: tCap, cap: true, prom: (nr === promR) });
+            } else if (tCap === s.ep) {
+              moves.push({ f: f, t: tCap, cap: true, isEp: true });
+            }
+          }
+        }
+      } else if (low === "n") {
+        for (let i = 0; i < 8; i++) {
+          const nr = r + kR.at(i), nc = c + kC.at(i);
+          if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+            const targ = s.b.at(nr * 8 + nc);
+            if (targ === "." || (wTurn ? isBlackP(targ) : isWhiteP(targ))) {
+              moves.push({ f: f, t: nr * 8 + nc, cap: targ !== "." });
+            }
+          }
+        }
+      } else if (low === "k") {
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (!dr && !dc) continue;
+            const nr = r + dr, nc = c + dc;
+            if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+              const targ = s.b.at(nr * 8 + nc);
+              if (targ === "." || (wTurn ? isBlackP(targ) : isWhiteP(targ))) {
+                moves.push({ f: f, t: nr * 8 + nc, cap: targ !== "." });
+              }
+            }
+          }
+        }
+        if (wTurn && f === 60 && !inCheck(s, true)) {
+          if (s.cr.K && s.b.at(61) === "." && s.b.at(62) === "." && s.b.at(63) === "R" &&
+              !isSquareAttacked(s, 61, false) && !isSquareAttacked(s, 62, false)) {
+            moves.push({ f: 60, t: 62, castle: "K" });
+          }
+          if (s.cr.Q && s.b.at(59) === "." && s.b.at(58) === "." && s.b.at(57) === "." && s.b.at(56) === "R" &&
+              !isSquareAttacked(s, 59, false) && !isSquareAttacked(s, 58, false)) {
+            moves.push({ f: 60, t: 58, castle: "Q" });
+          }
+        }
+        if (!wTurn && f === 4 && !inCheck(s, false)) {
+          if (s.cr.k && s.b.at(5) === "." && s.b.at(6) === "." && s.b.at(7) === "r" &&
+              !isSquareAttacked(s, 5, true) && !isSquareAttacked(s, 6, true)) {
+            moves.push({ f: 4, t: 6, castle: "k" });
+          }
+          if (s.cr.q && s.b.at(3) === "." && s.b.at(2) === "." && s.b.at(1) === "." && s.b.at(0) === "r" &&
+              !isSquareAttacked(s, 3, true) && !isSquareAttacked(s, 2, true)) {
+            moves.push({ f: 4, t: 2, castle: "q" });
+          }
+        }
+      } else {
+        const startD = low === "b" ? 4 : 0;
+        const endD = low === "r" ? 4 : 8;
+        for (let d = startD; d < endD; d++) {
+          let nr = r + dR.at(d), nc = c + dC.at(d);
+          while (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+            const tIdx = nr * 8 + nc, targ = s.b.at(tIdx);
+            if (targ === ".") {
+              moves.push({ f: f, t: tIdx });
+            } else {
+              if (wTurn ? isBlackP(targ) : isWhiteP(targ)) moves.push({ f: f, t: tIdx, cap: true });
+              break;
+            }
+            nr += dR.at(d); nc += dC.at(d);
+          }
+        }
+      }
+    }
+    return moves;
+  }
+  function applyMove(s, m) {
+    const ns = cloneState(s);
+    const p = ns.b.at(m.f);
+    ns.b.splice(m.t, 1, m.prom ? (ns.turn === "w" ? "Q" : "q") : p);
+    ns.b.splice(m.f, 1, ".");
+    if (m.isEp) ns.b.splice(m.t + (ns.turn === "w" ? 8 : -8), 1, ".");
+    if (m.castle === "K") { ns.b.splice(61, 1, "R"); ns.b.splice(63, 1, "."); }
+    if (m.castle === "Q") { ns.b.splice(59, 1, "R"); ns.b.splice(56, 1, "."); }
+    if (m.castle === "k") { ns.b.splice(5, 1, "r"); ns.b.splice(7, 1, "."); }
+    if (m.castle === "q") { ns.b.splice(3, 1, "r"); ns.b.splice(0, 1, "."); }
+
+    if (p === "K") { ns.cr.K = false; ns.cr.Q = false; }
+    if (p === "k") { ns.cr.k = false; ns.cr.q = false; }
+    if (m.f === 63 || m.t === 63) ns.cr.K = false;
+    if (m.f === 56 || m.t === 56) ns.cr.Q = false;
+    if (m.f === 7 || m.t === 7) ns.cr.k = false;
+    if (m.f === 0 || m.t === 0) ns.cr.q = false;
+
+    ns.ep = m.epSet !== undefined ? m.epSet : -1;
+    ns.hist.push(m.f + "-" + m.t);
+    ns.turn = ns.turn === "w" ? "b" : "w";
+    return ns;
+  }
+
+  function getLegalMoves(s) {
+    const pseudo = genPseudo(s);
+    const legal = new Array();
+    const wTurn = s.turn === "w";
+    for (let i = 0; i < pseudo.length; i++) {
+      const m = pseudo.at(i);
+      const ns = applyMove(s, m);
+      if (!inCheck(ns, wTurn)) legal.push(m);
+    }
+    return legal;
+  }
+
+  const VALS = { p: 100, n: 320, b: 335, r: 500, q: 920, k: 20000 };
+  function evaluate(s) {
+    let score = 0;
+    for (let i = 0; i < 64; i++) {
+      const p = s.b.at(i);
+      if (p === ".") continue;
+      const w = isWhiteP(p), low = p.toLowerCase();
+      let v = VALS[low] || 0;
+      const r = Math.floor(i / 8), c = i % 8;
+      if (r >= 2 && r <= 5 && c >= 2 && c <= 5) v += (low === "p" || low === "n") ? 28 : 16;
+      if (low === "p") v += (w ? (6 - r) : (r - 1)) * 12;
+      if ((low === "n" || low === "b") && (w ? r < 7 : r > 0)) v += 24;
+      if (low === "k" && (w ? (i === 62 || i === 58) : (i === 6 || i === 2))) v += 45;
+      score += w ? -v : v;
+    }
+    return score;
+  }
+
+  function searchGM(s, depth, alpha, beta, isMax) {
+    const moves = getLegalMoves(s);
+    if (!moves.length) {
+      if (inCheck(s, s.turn === "w")) return isMax ? (-90000 - depth * 100) : (90000 + depth * 100);
+      return 0;
+    }
+    if (depth === 0) return evaluate(s);
+    moves.sort(function(a, b) { return (b.cap ? 1 : 0) - (a.cap ? 1 : 0); });
+
+    if (isMax) {
+      let best = -999999;
+      for (let i = 0; i < moves.length; i++) {
+        const val = searchGM(applyMove(s, moves.at(i)), depth - 1, alpha, beta, false);
+        if (val > best) best = val;
+        if (best > alpha) alpha = best;
+        if (beta <= alpha) break;
+      }
+      return best;
+    } else {
+      let best = 999999;
+      for (let i = 0; i < moves.length; i++) {
+        const val = searchGM(applyMove(s, moves.at(i)), depth - 1, alpha, beta, true);
+        if (val < best) best = val;
+        if (best < beta) beta = best;
+        if (beta <= alpha) break;
+      }
+      return best;
+    }
+  }
+
+  function renderFide() {
+    b = st.b.slice();
+    sel = gmSel;
+    draw();
+    const sqs = document.getElementById("board").children;
+    for (let i = 0; i < gmLegal.length; i++) {
+      const m = gmLegal.at(i);
+      if (sqs.item(m.t)) sqs.item(m.t).classList.add(m.cap ? "hint-cap" : "hint-dot");
+    }
+    if (inCheck(st, st.turn === "w")) {
+      const kIdx = st.b.indexOf(st.turn === "w" ? "K" : "k");
+      if (kIdx !== -1 && sqs.item(kIdx)) sqs.item(kIdx).classList.add("king-check");
+    }
+  }
+
+  function checkEndOrCheck() {
+    const el = document.getElementById("st");
+    const moves = getLegalMoves(st);
+    const chk = inCheck(st, st.turn === "w");
+    if (!moves.length) {
+      gmPaid = false; over = true;
+      if (chk) {
+        if (st.turn === "b") {
+          setB(cr + gmPrize); sfx("win");
+          el.innerHTML = "<span style='color:#f59e0b;font-weight:bold'>ШАХ И МАТ! Победа над " + M_NAMES.at(gmMaster) + "! +" + gmPrize + " 👑</span>";
+        } else {
+          sfx("lose");
+          el.innerHTML = "<span style='color:#f87171;font-weight:bold'>ШАХ И МАТ! " + M_NAMES.at(gmMaster) + " победил.</span>";
+        }
+      } else {
+        const ref = Math.floor(gmPrize / 2.2);
+        setB(cr + ref);
+        el.innerHTML = "<span style='color:#38bdf8'>ПАТ (Ничья)! Возврат " + ref + " 👑</span>";
+      }
+      return true;
+    }
+    if (chk) {
+      sfx("capture");
+      el.innerHTML = "<span style='color:#ef4444;font-weight:bold'>⚠️ ШАХ! Защитите короля!</span>";
+      return false;
+    }
+    el.innerText = st.turn === "w" ? "Ваш ход (Белые)" : ("Думает " + M_NAMES.at(gmMaster) + "...");
+    return false;
+  }
+
+  function getBookMove() {
+    const h = st.hist.join(",");
+    // Исторические дебютные ответы чемпионов мира
+    if (gmMaster === 0 && h === "52-36") return "12-28"; // Фишер: e4 e5
+    if (gmMaster === 0 && h === "52-36,12-28,62-45") return "1-18"; // Испанская партия
+    if (gmMaster === 1 && h === "52-36") return "10-26"; // Таль: Сицилианская защита
+    if (gmMaster === 1 && h === "52-36,10-26,62-45") return "11-19"; // Вариант Найдорфа
+    if (gmMaster === 2 && h === "52-36") return "10-18"; // Карпов: Защита Каро-Канн
+    if (gmMaster === 2 && h === "52-36,10-18,51-35") return "11-27";
+    if (gmMaster === 3 && h === "51-35") return "6-21"; // Каспаров: Староиндийская защита
+    if (gmMaster === 3 && h === "51-35,6-21,50-34") return "14-22";
+    if (gmMaster === 3 && h === "52-36") return "10-26";
+    return "";
+  }
+
+  function gmBotMove() {
+    if (!gmPaid || over) return;
+    const legal = getLegalMoves(st);
+    if (!legal.length) { checkEndOrCheck(); return; }
+
+    let chosen = null;
+    const bk = getBookMove();
+    if (bk) {
+      for (let i = 0; i < legal.length; i++) {
+        const m = legal.at(i);
+        if ((m.f + "-" + m.t) === bk) { chosen = m; break; }
+      }
+    }
+
+    if (!chosen) {
+      let bestScore = -999999;
+      for (let i = 0; i < legal.length; i++) {
+        const m = legal.at(i);
+        const val = searchGM(applyMove(st, m), 2, -999999, 999999, false) + (Math.random() * 2);
+        if (val > bestScore) { bestScore = val; chosen = m; }
+      }
+    }
+
+    st = applyMove(st, chosen);
+    gmSel = -1; gmLegal = new Array();
+    sfx(chosen.cap ? "capture" : "move");
+    renderFide();
+    checkEndOrCheck();
+  }
+
+  const prevSelect = window.selectMaster;
+  window.selectMaster = function(idx) {
+    gmMaster = idx;
+    gmPrize = M_PRIZES.at(idx) || 100;
+    if (typeof prevSelect === "function") prevSelect(idx);
+    const m0 = document.getElementById("m_0");
+    if (m0) m0.innerHTML = "<span class='m-name'>⚡ Бобби Фишер</span><span class='m-tech'>Классика и точность</span><span class='m-cost'>Вход: 50 👑 | Приз: 100 👑</span>";
+    document.getElementById("st").innerHTML = "Выбран соперник: <b>" + M_NAMES.at(idx) + "</b>. Нажмите кнопку Ставки!";
+  };
+  window.selectMaster(0);
+
+  window.bet = function(cost) {
+    const curBal = Number(document.getElementById("bal").innerText || localStorage.getItem("c") || 0);
+    if (curBal < cost) {
+      sfx("click");
+      document.getElementById("st").innerHTML = "<span style='color:#f87171'>Недостаточно Корон! Нажмите «+ Короны».</span>";
+      return;
+    }
+    setB(curBal - cost);
+    initFideState();
+    gmPaid = true; over = false; gmSel = -1; gmLegal = new Array();
+    renderFide();
+    document.getElementById("st").innerHTML = "<span style='color:#10b981'>Ставка " + cost + " 👑! Протокол ФИДЕ: " + M_NAMES.at(gmMaster) + "</span>";
+  };
+
+  window.clickSq = function(idx) {
+    if (!gmPaid || over) {
+      sfx("click");
+      document.getElementById("st").innerHTML = "<span style='color:#f59e0b'>Выберите Мастера и нажмите кнопку Ставки!</span>";
+      return;
+    }
+    if (st.turn !== "w") return;
+
+    for (let i = 0; i < gmLegal.length; i++) {
+      const m = gmLegal.at(i);
+      if (m.t === idx) {
+        st = applyMove(st, m);
+        gmSel = -1; gmLegal = new Array();
+        sfx(m.cap ? "capture" : "move");
+        renderFide();
+        if (!checkEndOrCheck()) setTimeout(gmBotMove, 250);
+        return;
+      }
+    }
+
+    if (isWhiteP(st.b.at(idx))) {
+      gmSel = idx;
+      const allLegal = getLegalMoves(st);
+      gmLegal = new Array();
+      for (let i = 0; i < allLegal.length; i++) {
+        const m = allLegal.at(i);
+        if (m.f === idx) gmLegal.push(m);
+      }
+      sfx("click");
+      renderFide();
+    } else {
+      gmSel = -1; gmLegal = new Array();
+      renderFide();
+    }
+  };
+})();
+</script>
